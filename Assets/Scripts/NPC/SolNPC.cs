@@ -22,6 +22,8 @@ public class SolNPC : MonoBehaviour
     [Header("근접 감지")]
     [SerializeField] private float     autoTriggerRadius = 1.125f;
     [SerializeField] private LayerMask playerLayer;
+    [Tooltip("우편함 19 — 이 영역(트리거 콜라이더) 안에 루가 들어와도 S#14 가 발동한다. 광장과 출구 길 입구를 덮어, 솔을 만나지 않고 숲으로 가는 길을 없앤다(마을 평면도 10-2 ②). 비우면 반경만 본다(예전 동작).")]
+    [SerializeField] private Collider2D[] extraTriggerAreas;
 
     [Header("세라가 오면 사라진다 (C-14-3-1 · F-7-3)")]
     [Tooltip("세라가 이 이름의 순찰 구역에 머무는 동안 솔은 없다.")]
@@ -58,6 +60,7 @@ public class SolNPC : MonoBehaviour
         if (_hasGreeted || YarnDialogue.IsRunning) return;
 
         Collider2D hit = Physics2D.OverlapCircle(transform.position, autoTriggerRadius, playerLayer);
+        if (hit == null) hit = LuInExtraArea();
         if (hit == null) return;
 
         StartCoroutine(GreetRoutine(hit.transform));
@@ -85,6 +88,17 @@ public class SolNPC : MonoBehaviour
             yield break;
         }
         GameState.hasMerchantMetAtSquare = true;
+    }
+
+    /// <summary>루(PlayerStats)의 발 위치가 extraTriggerAreas 중 하나 안이면 루의 콜라이더. 없으면 null.</summary>
+    Collider2D LuInExtraArea()
+    {
+        if (extraTriggerAreas == null || extraTriggerAreas.Length == 0 || PlayerStats.Instance == null) return null;
+        Vector2 p = PlayerStats.Instance.transform.position;
+        foreach (var a in extraTriggerAreas)
+            if (a != null && a.enabled && a.gameObject.activeInHierarchy && a.OverlapPoint(p))
+                return PlayerStats.Instance.GetComponent<Collider2D>();
+        return null;
     }
 
     bool SeraIsHere()
