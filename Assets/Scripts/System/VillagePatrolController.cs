@@ -209,8 +209,12 @@ public class VillagePatrolController : MonoBehaviour
             LuPose.Face(lu.transform, (Vector2)lu.transform.position - (Vector2)patrol.transform.position);
             var walker = SeraStageWalker.On(patrol.animator);
             // 블록 · 건물을 뚫지 않게 길 위로만 걷는다(SeraStageWalker.WalkNearRouted · 길이 없으면 예전 WalkNear).
+            // 우편함 23(D-2 발각 주석 · BE#02-a): 다가오는 걸음을 따로 두지 않는다 — 발각 시점의 순찰 걸음 그대로(1.0 × 회차 배율).
+            //   「BE02_세라_다가옴_속도」 · approachWalkSpeed 는 이제 쓰지 않는다(직렬화 · 에셋 값은 남김).
+            float approachSpeed = patrol.CurrentWalkSpeed;
+            Dbg.Log($"[BE02] 발각 — {patrol.RoundNumber}회차 · 직전 순찰 걸음 {approachSpeed:0.00} → 다가오는 걸음 {approachSpeed:0.00}유닛/초");
             if (walker != null)
-                yield return walker.WalkNearRouted(lu.transform.position, handReachDistance, MoveValues.Get("BE02_세라_다가옴_속도", approachWalkSpeed));   // 우편함 18 — 값 에셋(없으면 씬 값) · 걸음은 가로 · 세로로만(SeraStageWalker)
+                yield return walker.WalkNearRouted(lu.transform.position, handReachDistance, approachSpeed);   // 걸음은 가로 · 세로로만 · 길찾기(우편함 21 · SeraStageWalker)
         }
         yield return new WaitForSeconds(0.4f);
 

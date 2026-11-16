@@ -356,7 +356,15 @@ public class FrontDoorInteraction : MonoBehaviour
         Vector2 from = rb != null ? rb.position : (Vector2)lu.transform.position;
         Vector2 away = from - (Vector2)KnobTarget.position;
         if (away.sqrMagnitude < 0.0001f) away = Vector2.up;
-        Vector2 to = from + away.normalized * MoveValues.Get("S06_루_손잡이물러남_거리", knobRecoilDistance);
+        float recoil = MoveValues.Get("S06_루_손잡이물러남_거리", knobRecoilDistance);
+        // 우편함 23: 물러남 0 — 튕겨 나가지 않고 제자리에 잠깐 선다(「아파하지 않고 그냥 손을 뗀다」). 1~3번 흔들림 · 4번 스크롤은 그대로.
+        if (recoil <= 0.0001f)
+        {
+            SetLuPosition(lu, rb, from);
+            yield return new WaitForSeconds(MoveValues.Get("S06_루_손뗀뒤_정지_초", 0.5f));
+            yield break;
+        }
+        Vector2 to = from + away.normalized * recoil;
 
         // 우편함 18: 곧은 선이 아니라 가로 먼저 → 세로로 물러난다. 바라보는 방향(문 쪽)은 그대로 두고,
         //   물러나는 동안 그 방향의 걷기 그림을 재생한다(뒷걸음 그림이 올 때까지). 그리는 위치는 1px 에 맞춘다.

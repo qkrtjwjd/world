@@ -121,8 +121,13 @@ public class CompanionFollow : MonoBehaviour
             : (Vector2)_player.position;
 
         // 우편함 18: 대각선으로 걷지 않는다 — 한 번에 가로 또는 세로 한 축으로만 움직인다(FollowAxisDir).
-        Vector2 dir = FollowAxisDir(goal - (Vector2)transform.position);
-        _rb.linearVelocity = dir * MoveValues.Get("숲_쿠루_따라오기_속도", moveSpeed);
+        // 우편함 23: 「루_대각선이동_허용」이 켜져 있으면 루처럼 대각선으로 따라간다(길이 1 · 빨라지지 않음). 끄면 위 가로 · 세로 그대로.
+        Vector2 toGoal = goal - (Vector2)transform.position;
+        bool diagonal = ClearSky.SimplePlayerController.DiagonalAllowed;
+        Vector2 dir = diagonal
+            ? (toGoal.sqrMagnitude > 0.000001f ? toGoal.normalized : Vector2.zero)
+            : FollowAxisDir(toGoal);
+        _rb.linearVelocity = dir * FollowSpeed(distToPlayer);
         _anim?.SetBool("isRun", true);
         SetSnap(true);
 
@@ -131,7 +136,11 @@ public class CompanionFollow : MonoBehaviour
         // ⚠ 부호 규약이 2026-08-31 에 뒤집혔다 — left 가 왼쪽을 보므로 왼쪽이 +, 오른쪽이 − 다.
         //    루(SimplePlayerController)·세라(SeraPatrol)와 같은 규약이다. 되돌리지 말 것.
         Vector3 s = transform.localScale;
-        if (Mathf.Abs(dir.x) >= Mathf.Abs(dir.y))
+        // 우편함 23: 대각선으로 걷는 동안은 바라보는 그림을 바꾸지 않는다(루와 같이 — 먼저 보던 방향 유지).
+        bool keepFacing = diagonal && Mathf.Abs(dir.x) > DiagonalFacingEps && Mathf.Abs(dir.y) > DiagonalFacingEps && _hasFacing;
+        _hasFacing = true;
+        if (keepFacing) { }
+        else if (Mathf.Abs(dir.x) >= Mathf.Abs(dir.y))
         {
             if (Mathf.Abs(dir.x) > 0.01f)
             {
@@ -145,6 +154,22 @@ public class CompanionFollow : MonoBehaviour
             s.x = Mathf.Abs(s.x);   // 위·아래 스프라이트는 뒤집지 않는다
         }
         transform.localScale = s;
+    }
+
+    // ── 우편함 23 — 따라오는 걸음 ──
+    // 루와 FollowCatchUpDistance(2.0) 안이면 루의 지금 속도(걷기 2.25 · 달리기 4.05)로, 넘게 벌어지면 FollowCatchUpSpeed(4.05)로 따라붙는다.
+    // 멈추는 거리는 followDistance(0.84) 그대로다. 예전 「숲_쿠루_따라오기_속도」(항상 4)는 쓰지 않는다.
+    const float DiagonalFacingEps = 0.2f;   // 두 축이 다 이만큼 넘어야 대각선으로 친다(작은 흔들림으로 그림이 바뀌지 않게)
+    private bool _hasFacing;
+    private ClearSky.SimplePlayerController _playerCtrl;
+
+    float FollowSpeed(float distToPlayer)
+    {
+        float catchUpDist  = MoveValues.Get("쿠루_따라붙기_거리", 2.0f);
+        float catchUpSpeed = MoveValues.Get("쿠루_따라붙기_속도", 4.05f);
+        if (distToPlayer > catchUpDist) return catchUpSpeed;
+        if (_playerCtrl == null && _player != null) _playerCtrl = _player.GetComponent<ClearSky.SimplePlayerController>();
+        return _playerCtrl != null ? _playerCtrl.CurrentMoveSpeed : moveSpeed;
     }
 
     // ── 우편함 18 — 따라오기도 가로 · 세로 한 축씩 ──

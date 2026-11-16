@@ -67,14 +67,41 @@ public class SeraPatrol : MonoBehaviour
         }
     }
 
-    /// <summary>1회차 걸음 속도(유닛/초). 한 바퀴 길이 ÷ <see cref="roundMoveSeconds"/>.</summary>
+    /// <summary>값 에셋 이름 — 1회차 순찰 걸음(유닛/초 · 우편함 23 · 사용자 결정 2026-11-17).</summary>
+    public const string PatrolWalkValueName = "마을_세라_순찰_걸음";
+
+    /// <summary>
+    /// 1회차 걸음 속도(유닛/초). 우편함 23부터 값 에셋 「마을_세라_순찰_걸음」(초안 1.0)이다 — 걸리는 시간은 거리에 따른다.
+    /// 에셋에 그 이름이 없으면 예전대로 한 바퀴 길이 ÷ <see cref="roundMoveSeconds"/>.
+    /// </summary>
     public float BaseWalkSpeed
     {
         get
         {
+            float fixedWalk = MoveValues.Get(PatrolWalkValueName, -1f);
+            if (fixedWalk > 0.0001f) return fixedWalk;
             float len = RouteLength();
             return len > 0.0001f && roundMoveSeconds > 0.0001f ? len / roundMoveSeconds : 1f;
         }
+    }
+
+    /// <summary>루의 걷기 속도(Wizard.prefab walkSpeed) — 세라 순찰 걸음의 상한 검사용(우편함 23 · 경고만).</summary>
+    const float LuWalkSpeedCap = 2.25f;
+
+    /// <summary>지금 회차의 순찰 걸음(유닛/초) = <see cref="BaseWalkSpeed"/> × <see cref="SpeedMultiplier"/>. BE#02 다가옴도 이 걸음이다(우편함 23).</summary>
+    public float CurrentWalkSpeed => BaseWalkSpeed * SpeedMultiplier;
+
+    /// <summary>n회차 한 라운드 초(체류 합 + 곧은 선 한 바퀴 ÷ 그 회차 걸음). 보고 · 로그용(우편함 23).</summary>
+    public float RoundSecondsAt(int round)
+    {
+        if (zones == null) return 0f;
+        float mul = 1f;
+        if (roundSpeedSteps != null && roundSpeedSteps.Length > 0)
+            mul = Mathf.Max(0.01f, roundSpeedSteps[Mathf.Clamp(round - 1, 0, roundSpeedSteps.Length - 1)]);
+        float total = RouteLength() / Mathf.Max(0.01f, BaseWalkSpeed * mul);
+        foreach (var z in zones)
+            if (z != null) total += Mathf.Max(0f, z.dwellSeconds);
+        return total;
     }
 
     /// <summary>광장 → … → 마지막 구역 → 광장 한 바퀴의 길이(경유점 포함).</summary>
@@ -140,7 +167,10 @@ public class SeraPatrol : MonoBehaviour
         get
         {
             if (zones == null) return 0f;
-            float total = Mathf.Max(0f, roundMoveSeconds);
+            // 우편함 23: 걸음이 값 에셋으로 정해지면 이동 합계는 거리 ÷ 걸음이다(roundMoveSeconds 가 아니라).
+            float total = MoveValues.Get(PatrolWalkValueName, -1f) > 0.0001f
+                ? RouteLength() / Mathf.Max(0.01f, BaseWalkSpeed)
+                : Mathf.Max(0f, roundMoveSeconds);
             foreach (var z in zones)
                 if (z != null) total += Mathf.Max(0f, z.dwellSeconds);
             return total;
@@ -187,7 +217,10 @@ public class SeraPatrol : MonoBehaviour
         // 1라운드 길이는 걸음이 빨라지는 박자를 정하는 값이라 어긋나면 난도가 통째로 흔들린다.
         if (Mathf.Abs(RoundSeconds - 110f) > 0.5f)
             Debug.LogWarning($"[SeraPatrol] 순찰 1라운드가 {RoundSeconds:F1}초입니다. " +
-                             "F-6 초안값은 110초(광장 30 + 나머지 20×3 + 이동 합계 20)입니다.");
+                             "F-6 초안값은 110초(광장 30 + 나머지 20×3 + 이동 합계 20)입니다. " +
+                             $"지금은 거리 기준 · 사용자 결정(우편함 23 · 2026-11-17) — 걸음 {BaseWalkSpeed:0.00}유닛/초 × 회차 배율, 한 바퀴 {RouteLength():0.0}유닛.");
+        for (int r = 1; r <= Mathf.Max(1, roundSpeedSteps != null ? roundSpeedSteps.Length : 1); r++)
+            Dbg.Log($"[마을순찰] {r}회차 한 라운드 {RoundSecondsAt(r):0.0}초 · 걸음 {BaseWalkSpeed * (roundSpeedSteps != null && roundSpeedSteps.Length > 0 ? roundSpeedSteps[Mathf.Clamp(r - 1, 0, roundSpeedSteps.Length - 1)] : 1f):0.00}유닛/초");
 
         // VillagePatrolController.Start 가 먼저 돌아 순찰을 세웠으면(첫 진입 · 되감기) 그대로 둔다.
         // 여기서 다시 광장으로 세우면 첫 진입의 「남쪽으로 걸어가는 중」이 지워진다.
@@ -366,6 +399,8 @@ public class SeraPatrol : MonoBehaviour
 
         var legs = LegPoints(zone);
         float speed = BaseWalkSpeed * SpeedMultiplier;
+        if (speed > LuWalkSpeedCap)   // 우편함 23 — 세라는 어느 회차에도 루의 걸음(2.25)을 넘지 않는다. 넘으면 경고만(값을 고치라는 뜻).
+            Debug.LogWarning($"[마을순찰] {RoundNumber}회차 걸음 {speed:0.00} 이 루의 걸음 {LuWalkSpeedCap} 을 넘습니다 — 값 에셋 「{PatrolWalkValueName}」을 낮추세요.");
 
         // 우편함 18: 경유점 사이를 곧은 선(대각선)이 아니라 가로 먼저 → 세로로 걷는다. 경유점 · 구역 자리에 붙은
         //   MoveMarker 의 「세로 먼저」를 켜면 그 자리로 올 때 세로부터 걷는다. 속도(BaseWalkSpeed — 곧은 선 길이 ÷ roundMoveSeconds)는 그대로다.

@@ -407,7 +407,12 @@ public class BadEndingDirector : MonoBehaviour
         PlaySfxIfNamed(sfxKeySlipName);
         yield return KeyTurnMotion();
         yield return new WaitForSecondsRealtime(0.3f);
-        yield return StepLu(Vector2.up * MoveValues.Get("BE01a_루_물러남_거리", 0.25f), MoveValues.Get("BE01a_루_물러남_초", 0.12f));
+        // 우편함 23: 물러남 0 이면 뒤로 밀리지 않고 제자리에 잠깐 선다(그냥 손을 뗀다).
+        float recoilBE01a = MoveValues.Get("BE01a_루_물러남_거리", 0.25f);
+        if (recoilBE01a > 0.0001f)
+            yield return StepLu(Vector2.up * recoilBE01a, MoveValues.Get("BE01a_루_물러남_초", 0.12f));
+        else
+            yield return new WaitForSecondsRealtime(MoveValues.Get("BE01a_루_손뗀뒤_정지_초", 0.5f));
         yield return new WaitForSecondsRealtime(0.5f);
 
         // 조임이 끝까지 간다 → 그대로 암전(477). 가장자리 효과가 접근성 설정으로 꺼져 있어도 암전은 온다.
