@@ -296,7 +296,8 @@ public class NightSequenceManager : MonoBehaviour
         // 세라를 복도로 옮긴다. 모습은 S#01 부터 숨겨져 있다. 원래 자리·상태로는
         // 아침 전환 때 되돌린다(BadEndingDirector 가 같은 세라를 쓴다).
         Transform sera = seraAnimator ? seraAnimator.transform : null;
-        if (sera) sera.position = new Vector3(seraHallPoint.x, seraHallPoint.y, sera.position.z);
+        Vector2 hall = MoveMarker.Pos(M_Hall, seraHallPoint);   // 우편함 18 — 자리는 씬 표식(없으면 위 필드 값)
+        if (sera) sera.position = new Vector3(hall.x, hall.y, sera.position.z);
         SetSeraVisible(false);
 
         // 발소리 — 세라가 복도에서 다가온다. 모습 없이 빛만 문 쪽으로 온다.
@@ -306,27 +307,38 @@ public class NightSequenceManager : MonoBehaviour
 
         // 루가 침대로 돌아가는 것은 세라의 첫 대사 뒤 손잡이 소리 프레임이다(D-S#02 「문 손잡이가 천천히 돌아간다. 루는 자리에 눕는다.」).
         //   yarn House_Sera_Lock_Enter 의 <<lu_return_bed>> 가 맡는다(우편함 17 — 전에는 발소리와 같은 때였다).
-        yield return SeraWalkTo(seraDoorOutsidePoint);
+        yield return SeraWalkToMarker(M_DoorOutside, seraDoorOutsidePoint);
         SeraFace(Vector2.up);
 
         // 문틈 — 「잘못 들은 거니…?」 까지. 문틈 눈 오버레이 컷은 노드 안의 show_overlay · hide_overlay 가 맡는다.
         yield return YarnDialogue.PlayAndWait(yarnNode_S2_Enter, false);
 
         // 방 안으로 들어와 창가로 걸어간다. 루 쪽에서는 뒷모습만 보인다.
-        yield return SeraWalkTo(seraDoorInsidePoint);
-        SetSeraVisible(true);
-        yield return SeraWalkTo(seraWindowPoint);
+        // 우편함 18 항목 7: 문 자리 표식이 있으면 거기서 모습이 켜지고 걸어 들어온다(전에는 문 안쪽에 닿는 프레임에 켜졌다).
+        if (MoveMarker.Find(M_Door) != null)
+        {
+            yield return SeraWalkToMarker(M_Door, seraDoorInsidePoint);
+            SetSeraVisible(true);
+            Dbg.Log($"[NightSequenceManager] S#02 세라 모습 켜짐 — {(sera != null ? (Vector2)sera.position : Vector2.zero)} · 문 표식 {MoveMarker.Pos(M_Door, Vector2.zero)}");
+            yield return SeraWalkToMarker(M_DoorInside, seraDoorInsidePoint);
+        }
+        else
+        {
+            yield return SeraWalkToMarker(M_DoorInside, seraDoorInsidePoint);
+            SetSeraVisible(true);
+        }
+        yield return SeraWalkToMarker(M_Window, seraWindowPoint);
 
         // 창틀이 비어 있다. 사라지는 연출을 넣지 않는다 — 세라가 창가에 선 그 프레임에서 이미 없다.
         if (owlObject) owlObject.SetActive(false);
         SeraFace(Vector2.up);
 
         // 창밖을 내다보는 한 박자. 굳은 표정은 플레이어에게도 보여주지 않는다(2회차 복선).
-        yield return _wait1s;
+        yield return new WaitForSeconds(MoveValues.Get("S02_세라_창가_멈춤_초", 1f));
 
         // 창문 잠금 — 이 씬에서 가장 큰 소리. D 순서대로 「위험해」 앞에 온다(문단 41→43).
         PlaySfxIfNamed(windowLockSfxName);
-        yield return _wait07s;
+        yield return new WaitForSeconds(MoveValues.Get("S02_딸깍뒤_멈춤_초", 0.7f));
 
         yield return YarnDialogue.PlayAndWait(yarnNode_S2_Window, false);
 
@@ -338,7 +350,7 @@ public class NightSequenceManager : MonoBehaviour
             yield return SeraWalkTo(luPos + seraTuckOffset);
             SeraFace(luPos - (Vector2)sera.position);
         }
-        yield return _wait05s;
+        yield return new WaitForSeconds(MoveValues.Get("S02_세라_머리맡_멈춤_초", 0.5f));
 
         // 이불 여미기 — 다정함과 구속이 같은 그림이 되어야 한다(문단 45). 오버레이 컷(F-3-9).
         yield return OverlayCut.Instance.ShowForSeconds(OverlayIds.HouseSeraTuckHand, tuckCloseupDuration);
@@ -346,14 +358,17 @@ public class NightSequenceManager : MonoBehaviour
         yield return YarnDialogue.PlayAndWait(yarnNode_S2_Tuck, false);
 
         // 퇴장. 문 안쪽까지 걸어가 문 뒤로 사라지고, 문이 닫힌 뒤 발소리가 멀어진다.
-        yield return SeraWalkTo(seraDoorInsidePoint);
+        // 우편함 18 항목 7: 문 자리 표식이 있으면 문 자리까지 걸어가서 사라진다.
+        yield return SeraWalkToMarker(M_DoorInside, seraDoorInsidePoint);
+        if (MoveMarker.Find(M_Door) != null) yield return SeraWalkToMarker(M_Door, seraDoorInsidePoint);
+        Dbg.Log($"[NightSequenceManager] S#02 세라 모습 꺼짐 — {(sera != null ? (Vector2)sera.position : Vector2.zero)}");
         SetSeraVisible(false);
         AudioManager.Instance?.Play("doorClose");
         FadeSeraLight(0f, 1f);
         var leaving = StartCoroutine(SeraLeaveThroughHall());
 
         // 완전히 사라질 때까지 카메라 고정 — 3초 정도 아무 일도 일어나지 않게 둔다.
-        yield return _wait3s;
+        yield return new WaitForSeconds(MoveValues.Get("S02_세라퇴장_고정_초", 3f));
 
         StopCoroutine(leaving);
         { var w = SeraWalker; if (w != null) w.Stop(); }
@@ -440,9 +455,12 @@ public class NightSequenceManager : MonoBehaviour
         if (lu == null) yield break;
 
         Vector3 target;
-        if (luBedPoint != null)      target = luBedPoint.position;
+        var bedMarker = MoveMarker.Find(M_LuBed);
+        if (bedMarker != null)       target = bedMarker.transform.position;   // 우편함 18 — 씬 표식(없으면 아래 원래 순서)
+        else if (luBedPoint != null) target = luBedPoint.position;
         else if (_hasWakePosition)   target = _luWakePosition;
         else yield break;
+        target.z = lu.transform.position.z;
 
         var rb   = lu.GetComponent<Rigidbody2D>();
         var anim = lu.GetComponent<Animator>();
@@ -450,26 +468,28 @@ public class NightSequenceManager : MonoBehaviour
         Vector3 delta = target - start;
         if (delta.sqrMagnitude < 0.0001f) yield break;
 
-        if (anim != null)
-        {
-            // 0=아래 · 1=옆 · 2=위. 옆이면 SimplePlayerController 와 같은 규칙으로 부호만 뒤집는다.
-            int dir = Mathf.Abs(delta.x) > Mathf.Abs(delta.y) ? 1 : (delta.y > 0f ? 2 : 0);
-            Vector3 s = lu.transform.localScale;
-            s.x = dir == 1 ? Mathf.Abs(s.x) * (delta.x > 0f ? -1f : 1f) : Mathf.Abs(s.x);
-            lu.transform.localScale = s;
-            anim.SetInteger("dir", dir);
-            anim.SetBool("isRun", true);
-        }
+        // 우편함 18: 곧은 선이 아니라 가로 · 세로 구간으로 걷는다. 걸리는 시간(SmoothStep)은 그대로 — 그 시간 동안 경로를 따라 간다.
+        var path = new AxisPath(start).AddAuto(target, MoveMarker.VerticalFirst(M_LuBed), lu.transform, "S#02 루").Begin();
+        FaceLuAxis(lu.transform, anim, path.Direction);
+        if (anim != null) anim.SetBool("isRun", true);
+        PixelSnap.Begin(lu.transform);
 
         float t = 0f;
-        float duration = Mathf.Max(0.01f, returnToBedDuration);
+        float duration = Mathf.Max(0.01f, MoveValues.Get("S02_루_침대로_초", returnToBedDuration));
+        Vector2 lastDir = path.Direction;
+        int leg = 0;
         while (t < duration)
         {
             t += Time.deltaTime;
-            Vector3 p = Vector3.Lerp(start, target, Mathf.SmoothStep(0f, 1f, t / duration));
-            if (rb != null) rb.position = p; else lu.transform.position = p;
+            Vector2 q = path.AtStepwise(path.Length * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration)), ref leg, out Vector2 legDir);
+            if (legDir != lastDir) { FaceLuAxis(lu.transform, anim, legDir); lastDir = legDir; }
+            Vector3 p = new Vector3(q.x, q.y, start.z);
+            // 그림이 물리 주기를 기다리지 않게 transform 도 같이 옮긴다(한 물리 주기에 모퉁이를 넘어 대각으로 보이지 않게).
+            if (rb != null) rb.position = p;
+            lu.transform.position = p;
             yield return null;
         }
+        PixelSnap.End(lu.transform);
         if (rb != null) { rb.position = target; rb.linearVelocity = Vector2.zero; }
         else lu.transform.position = target;
 
@@ -494,14 +514,41 @@ public class NightSequenceManager : MonoBehaviour
     IEnumerator SeraWalkTo(Vector2 target)
     {
         var w = SeraWalker;
-        if (w != null) yield return w.WalkTo(target, seraWalkSpeed);
+        if (w != null) yield return w.WalkTo(target, MoveValues.Get("S02_세라_걸음_속도", seraWalkSpeed));
+    }
+
+    /// <summary>씬 표식으로 걷는다(우편함 18). 표식이 없으면 fallback(위 필드 값).</summary>
+    IEnumerator SeraWalkToMarker(string marker, Vector2 fallback)
+    {
+        var w = SeraWalker;
+        if (w != null) yield return w.WalkToMarker(marker, fallback, MoveValues.Get("S02_세라_걸음_속도", seraWalkSpeed));
+    }
+
+    // ── 우편함 18 — S#02 동선 표식 이름(씬 「동선」 아래 · 동선표.md) ──
+    public const string M_Hall        = "동선_S02_세라_복도";
+    public const string M_DoorOutside = "동선_S02_세라_문밖";
+    public const string M_Door        = "동선_S02_세라_문";
+    public const string M_DoorInside  = "동선_S02_세라_문안";
+    public const string M_Window      = "동선_S02_세라_창가";
+    public const string M_HallExit    = "동선_S02_세라_복도끝";
+    public const string M_LuBed       = "동선_S02_루_침대";
+
+    /// <summary>루가 가로 · 세로 한 방향을 보게 한다(0=아래 1=옆 2=위 · 옆은 부호만 — 양수가 왼쪽).</summary>
+    static void FaceLuAxis(Transform lu, Animator anim, Vector2 d)
+    {
+        if (d.sqrMagnitude < 0.0001f) return;
+        int dir = Mathf.Abs(d.x) > Mathf.Abs(d.y) ? 1 : (d.y > 0f ? 2 : 0);
+        Vector3 s = lu.localScale;
+        s.x = dir == 1 ? Mathf.Abs(s.x) * (d.x > 0f ? -1f : 1f) : Mathf.Abs(s.x);
+        lu.localScale = s;
+        if (anim != null) anim.SetInteger("dir", dir);
     }
 
     /// <summary>문 밖으로 나간 뒤 복도를 따라 멀어진다. 모습은 숨긴 채 빛만 움직인다 — 벽을 가로지르지 않게 문을 거친다.</summary>
     IEnumerator SeraLeaveThroughHall()
     {
-        yield return SeraWalkTo(seraDoorOutsidePoint);
-        yield return SeraWalkTo(seraHallExitPoint);
+        yield return SeraWalkToMarker(M_DoorOutside, seraDoorOutsidePoint);
+        yield return SeraWalkToMarker(M_HallExit, seraHallExitPoint);
     }
 
     void OnDrawGizmosSelected()

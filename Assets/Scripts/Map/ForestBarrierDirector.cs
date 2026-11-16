@@ -499,8 +499,12 @@ public class ForestBarrierDirector : MonoBehaviour
         if (anim != null) anim.SetBool("isRun", true);
 
         var lu = who.GetComponent<ClearSky.SimplePlayerController>();
-        float speed = lu != null ? Mathf.Max(0.1f, lu.walkSpeed) : 2f;
+        float speed = lu != null ? Mathf.Max(0.1f, lu.walkSpeed) : MoveValues.Get("S21_쿠루_걸어나감_속도", 2f);
 
+        // 우편함 18: 방향이 가로 · 세로 둘 다면 큰 축 하나로만 걷는다(지금 씬 값 (−1, 0) 은 그대로 가로).
+        if (Mathf.Abs(dir.x) > 0.0001f && Mathf.Abs(dir.y) > 0.0001f)
+            dir = Mathf.Abs(dir.x) >= Mathf.Abs(dir.y) ? new Vector2(Mathf.Sign(dir.x), 0f) : new Vector2(0f, Mathf.Sign(dir.y));
+        PixelSnap.Begin(who);
         while (who != null && IsPlaying)
         {
             Vector2 p  = rb != null ? rb.position : (Vector2)who.position;
@@ -508,6 +512,7 @@ public class ForestBarrierDirector : MonoBehaviour
             if (rb != null) rb.MovePosition(np); else who.position = new Vector3(np.x, np.y, who.position.z);
             yield return new WaitForFixedUpdate();
         }
+        if (who != null) PixelSnap.End(who);
     }
 
     /// <summary>
@@ -541,17 +546,22 @@ public class ForestBarrierDirector : MonoBehaviour
         var rb   = kuru.GetComponent<Rigidbody2D>();
         if (anim != null) anim.SetBool("isRun", true);
 
-        foreach (Vector2 point in route)
+        // 우편함 18: 경유점 사이를 가로 먼저 → 세로로 걷는다. 구간이 바뀔 때마다 그 쪽을 본다.
+        Vector2 start = rb != null ? rb.position : (Vector2)kuru.position;
+        var path = new AxisPath(start);
+        foreach (var pt in route) path.AddAuto(pt, false, kuru, "S#21 쿠루");
+        path.Begin();
+        float speed = Mathf.Max(0.1f, MoveValues.Get("S21_쿠루_나서기_속도", kuruStepInSpeed));
+        FaceVector(kuru, path.Direction);
+        PixelSnap.Begin(kuru);
+        while (kuru != null && !path.Done)
         {
-            Vector2 p = rb != null ? rb.position : (Vector2)kuru.position;
-            FaceVector(kuru, point - p);
-            while (kuru != null && (point - p).sqrMagnitude > 0.0004f)
-            {
-                p = Vector2.MoveTowards(p, point, Mathf.Max(0.1f, kuruStepInSpeed) * Time.fixedDeltaTime);
-                if (rb != null) rb.MovePosition(p); else kuru.position = new Vector3(p.x, p.y, kuru.position.z);
-                yield return new WaitForFixedUpdate();
-            }
+            Vector2 p = path.Step(speed * Time.fixedDeltaTime);
+            if (rb != null) rb.MovePosition(p); else kuru.position = new Vector3(p.x, p.y, kuru.position.z);
+            if (path.LegChanged) FaceVector(kuru, path.Direction);
+            yield return new WaitForFixedUpdate();
         }
+        if (kuru != null) PixelSnap.End(kuru);
 
         if (anim != null) anim.SetBool("isRun", false);
         Dbg.Log($"[S#21] 쿠루가 루 앞으로 나섰다 — 쿠루 {(Vector2)kuru.position} · 루 {lu} · 접촉 {contact}");
@@ -643,7 +653,7 @@ public class ForestBarrierDirector : MonoBehaviour
         Dbg.Log("[S#21] (3) 쿠루가 열쇠를 회수하며 물러난다");
         CameraDirector.YarnCamSlowmo(recoverSlowmoScale, recoverSlowmoDuration);
         Transform kuru = FindCompanion();
-        yield return PushAway(kuru, kuruStepBack, 0.35f);
+        yield return PushAway(kuru, kuruStepBack, MoveValues.Get("S21C_쿠루_물러남_초", 0.35f));
 
         // ── ④ 눈이 부실 만큼 찬란한 광명이 되어 두꺼워지기 시작한다 ─────────
         //    결계가 강화되는 지점이다. [FILTER] 가 「강화 발동과 동시에」라고 못박는다.
@@ -669,8 +679,8 @@ public class ForestBarrierDirector : MonoBehaviour
 
         // ── ⑤ 쿠루와 루가 뒤로 몇 발자국 물러난다 ───────────────────────────
         Dbg.Log("[S#21] (5) 둘이 몇 발자국 물러난다");
-        StartCoroutine(PushAway(kuru, pairStepBack, 0.5f));
-        yield return PushAway(player, pairStepBack, 0.5f);
+        StartCoroutine(PushAway(kuru, pairStepBack, MoveValues.Get("S21C_둘_물러남_초", 0.5f)));
+        yield return PushAway(player, pairStepBack, MoveValues.Get("S21C_둘_물러남_초", 0.5f));
 
         // ── ⑥ 루가 천천히 고개를 위로 올려본다 ─────────────────────────────
         Dbg.Log("[S#21] (6) 루가 천천히 고개를 올려본다 — 부감 컷");
@@ -854,14 +864,32 @@ public class ForestBarrierDirector : MonoBehaviour
         Vector3 to   = from + (Vector3)(away * distance);
         var rb = who.GetComponent<Rigidbody2D>();
 
+        // 우편함 18: 곧은 선이 아니라 가로 먼저 → 세로로 물러난다(시간 곡선은 그대로). 바라보는 방향은 그대로 두고
+        //   물러나는 동안 그 방향의 걷기 그림을 재생한다(뒷걸음 그림이 올 때까지).
+        var path = AxisPath.Between(from, to);
+        var anim = who.GetComponentInChildren<Animator>();
+        bool hasRun = anim != null && HasBool(anim, "isRun");
+        if (hasRun) anim.SetBool("isRun", true);
+        PixelSnap.Begin(who);
         float t = 0f;
+        int leg = 0;
+        // 물리 주기마다 한 번 옮긴다 — MovePosition 은 한 주기에 마지막 값만 쓰므로, 프레임마다 옮기면 모퉁이 프레임이 빠져 대각이 된다.
         while (t < duration && who != null)
         {
-            t += Time.deltaTime;
-            Vector3 pos = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration)));
+            yield return new WaitForFixedUpdate();
+            t += Time.fixedDeltaTime;
+            Vector2 q = path.AtStepwise(path.Length * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration)), ref leg, out _);
+            Vector3 pos = new Vector3(q.x, q.y, from.z);
             if (rb != null) rb.MovePosition(pos); else who.position = pos;
-            yield return null;
         }
+        if (who != null) PixelSnap.End(who);
+        if (hasRun && anim != null) anim.SetBool("isRun", false);
+    }
+
+    static bool HasBool(Animator a, string name)
+    {
+        foreach (var p in a.parameters) if (p.name == name && p.type == AnimatorControllerParameterType.Bool) return true;
+        return false;
     }
 
     /// <summary>

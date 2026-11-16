@@ -309,6 +309,15 @@ public static class RemotePlay
             case "추적":
                 foreach (var o in Trace(F(p[1]), p.Length > 2 && p[2] == "넘김")) yield return o;
                 break;
+            case "장면":   // 장면 S17D : 그 컷신부터 바로 시작한다(우편함 18 · SceneReplay — 개발 전용)
+                if (p.Length < 2) throw new Exception("장면 번호 — " + string.Join(" · ", SceneReplay.Ids()));
+                if (!SceneReplay.Play(p[1])) throw new Exception(SceneReplay.Status);
+                {
+                    double giveUp = EditorApplication.timeSinceStartup + 60;
+                    while (SceneReplay.Busy && EditorApplication.timeSinceStartup < giveUp) yield return null;
+                }
+                Res($"[{line}] {SceneReplay.Status}");
+                break;
             default:
                 throw new Exception("모르는 명령");
         }

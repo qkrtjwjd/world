@@ -85,6 +85,7 @@ public class CompanionFollow : MonoBehaviour
         {
             _rb.linearVelocity = Vector2.zero;
             _anim?.SetBool("isRun", false);
+            SetSnap(false);
             return;
         }
 
@@ -103,6 +104,7 @@ public class CompanionFollow : MonoBehaviour
             _rb.linearVelocity = Vector2.zero;
             _anim?.SetBool("isRun", false);
             _pathHistory.Clear();
+            SetSnap(false);
             return;
         }
 
@@ -118,9 +120,11 @@ public class CompanionFollow : MonoBehaviour
             ? _pathHistory.Peek()
             : (Vector2)_player.position;
 
-        Vector2 dir = (goal - (Vector2)transform.position).normalized;
-        _rb.linearVelocity = dir * moveSpeed;
+        // 우편함 18: 대각선으로 걷지 않는다 — 한 번에 가로 또는 세로 한 축으로만 움직인다(FollowAxisDir).
+        Vector2 dir = FollowAxisDir(goal - (Vector2)transform.position);
+        _rb.linearVelocity = dir * MoveValues.Get("숲_쿠루_따라오기_속도", moveSpeed);
         _anim?.SetBool("isRun", true);
+        SetSnap(true);
 
         // 스프라이트 방향 전환 (SimplePlayerController 와 같은 방식: localScale.x 부호만 반전)
         // dir 파라미터는 0=아래 1=옆 2=위. right 스프라이트는 만들지 않고 left 를 뒤집는다(§11).
@@ -142,6 +146,43 @@ public class CompanionFollow : MonoBehaviour
         }
         transform.localScale = s;
     }
+
+    // ── 우편함 18 — 따라오기도 가로 · 세로 한 축씩 ──
+    // 지금 걷는 축의 남은 거리가 AxisDoneEps 이하가 되면 다른 축으로 넘어간다(그 사이 방향은 바뀌지 않는다).
+    // 벽 · 나무에 걸려 AxisStuckSeconds 동안 움직이지 못하면 다른 축으로 바꾼다.
+    const float AxisDoneEps      = 0.02f;
+    const float AxisStuckSeconds = 0.25f;
+    private int     _followAxis;        // 0 = 가로 · 1 = 세로
+    private Vector2 _lastFollowPos;
+    private float   _stuckTime;
+    private bool    _snapping;
+
+    Vector2 FollowAxisDir(Vector2 delta)
+    {
+        bool xLeft = Mathf.Abs(delta.x) > AxisDoneEps, yLeft = Mathf.Abs(delta.y) > AxisDoneEps;
+        if (_followAxis == 0 && !xLeft && yLeft) _followAxis = 1;
+        else if (_followAxis == 1 && !yLeft && xLeft) _followAxis = 0;
+        else if (!xLeft && !yLeft) _followAxis = Mathf.Abs(delta.x) >= Mathf.Abs(delta.y) ? 0 : 1;
+
+        Vector2 here = _rb.position;
+        if ((here - _lastFollowPos).sqrMagnitude < 0.000004f) _stuckTime += Time.fixedDeltaTime; else _stuckTime = 0f;
+        _lastFollowPos = here;
+        if (_stuckTime >= AxisStuckSeconds && xLeft && yLeft) { _followAxis = 1 - _followAxis; _stuckTime = 0f; }
+
+        return _followAxis == 0
+            ? new Vector2(delta.x >= 0f ? 1f : -1f, 0f)
+            : new Vector2(0f, delta.y >= 0f ? 1f : -1f);
+    }
+
+    /// <summary>걷는 동안만 그리는 위치를 1px 에 맞춘다(우편함 18 · PixelSnap).</summary>
+    void SetSnap(bool on)
+    {
+        if (on == _snapping) return;
+        _snapping = on;
+        if (on) PixelSnap.Begin(transform); else PixelSnap.End(transform);
+    }
+
+    void OnDisable() { if (_snapping) { _snapping = false; PixelSnap.End(transform); } }
 
     // ════════════════════════════════════════
     //  외부 API
@@ -224,6 +265,7 @@ public class CompanionFollow : MonoBehaviour
                 _rb.linearVelocity = d * _leadSpeed;
                 _anim?.SetBool("isRun", true);
                 FaceLead(d);
+                SetSnap(true);
                 return;
             }
             _leadArrived = true;
@@ -231,6 +273,7 @@ public class CompanionFollow : MonoBehaviour
 
         _rb.linearVelocity = Vector2.zero;
         _anim?.SetBool("isRun", false);
+        SetSnap(false);
         if (Vector2.Distance(transform.position, _player.position) <= _leadRejoin)
         {
             Dbg.Log($"[CompanionFollow] 앞장 끝 — 루가 {_leadRejoin:0.##} 안으로 와 따라오기로 돌아간다 · 쿠루 {(Vector2)transform.position}");
@@ -339,7 +382,8 @@ public class CompanionFollow : MonoBehaviour
 
         Vector2 fwd  = ForestForwardAxis();
         Vector2 lu   = kuru._player.position;
-        Vector2 stop = lu + fwd * MovementBeats.KuruLeadStopTiles;
+        // 우편함 18: 멈춤 자리는 씬 표식(동선_S17D_쿠루_앞장끝). 없으면 전처럼 루보다 진행 방향으로 KuruLeadStopTiles 앞.
+        Vector2 stop = MoveMarker.Pos(M_S17D_LeadEnd, lu + fwd * MovementBeats.KuruLeadStopTiles);
         kuru.BeginLead(LeadPath(kuru._rb.position, lu, stop, fwd, true),
                        MovementBeats.KuruLeadSpeed, MovementBeats.KuruLeadRejoinTiles);
         Dbg.Log($"[CompanionFollow] 앞장 시작(S#17D) — 쿠루 {kuru._rb.position} → {stop} · 방향 {fwd} · {MovementBeats.KuruLeadSpeed}/초");
@@ -373,8 +417,14 @@ public class CompanionFollow : MonoBehaviour
 
         Vector2 fwd  = ForestSideAxis();
         Vector2 lu   = kuru._player.position;
-        Vector2 far  = lu + fwd * 40f;   // 화면 밖에 나가면 그 자리에 세운다 — 끝점은 닿지 않는 먼 곳
-        kuru.BeginLead(LeadPath(kuru._rb.position, lu, far, fwd, false),
+        // 우편함 18: 나가는 자리는 씬 표식(동선_S19D_쿠루_퇴장). 표식까지 가로 · 세로로 걷다가 화면 밖에 나간 프레임에 선다.
+        //   표식이 없으면 전처럼 진행 방향 옆 축으로 먼 곳(40타일)을 향해 걷는다. 길을 따라 걷게 하는 것은 명령 16 몫이다.
+        var exitMarker = MoveMarker.Find(M_S19D_Exit);
+        Vector2 far  = exitMarker != null ? (Vector2)exitMarker.transform.position : lu + fwd * 40f;
+        var exitPath = exitMarker != null
+            ? AxisPath.Between(kuru._rb.position, far, exitMarker.verticalFirst)
+            : null;
+        kuru.BeginLead(exitPath != null ? new List<Vector2>(exitPath.Points) : LeadPath(kuru._rb.position, lu, far, fwd, false),
                        MovementBeats.KuruExitSpeed, MovementBeats.KuruLeadRejoinTiles);
         Dbg.Log($"[CompanionFollow] 앞장 시작(S#19D) — 쿠루 {kuru._rb.position} · 방향 {fwd} · {MovementBeats.KuruExitSpeed}/초");
 
@@ -394,6 +444,10 @@ public class CompanionFollow : MonoBehaviour
         yield return WalkLu(kuru._player, fwd, MovementBeats.LuFollowTiles, MovementBeats.LuFollowSpeed);
         Dbg.Log($"[CompanionFollow] 루 뒤따름 끝(S#19D) — 루 {(Vector2)kuru._player.position}");
     }
+
+    // ── 우편함 18 — 숲 동선 표식 이름(동선표.md) ──
+    public const string M_S17D_LeadEnd = "동선_S17D_쿠루_앞장끝";
+    public const string M_S19D_Exit    = "동선_S19D_쿠루_퇴장";
 
     /// <summary>스프라이트가 카메라 화면 밖에 완전히 나갔는가.</summary>
     static bool IsOffScreen(Transform who)
@@ -427,13 +481,15 @@ public class CompanionFollow : MonoBehaviour
         Vector2 start = rb != null ? rb.position : (Vector2)lu.position;
         Vector2 end   = start + dir * tiles;
         Vector2 p     = start;
+        PixelSnap.Begin(lu);
         while (lu != null && (p - end).sqrMagnitude > 0.000001f)
         {
             p = Vector2.MoveTowards(p, end, speed * Time.fixedDeltaTime);
             if (rb != null) { rb.position = p; rb.linearVelocity = Vector2.zero; }
-            else lu.position = new Vector3(p.x, p.y, lu.position.z);
+            lu.position = new Vector3(p.x, p.y, lu.position.z);   // 우편함 18 — 그림도 같은 주기에
             yield return new WaitForFixedUpdate();
         }
+        PixelSnap.End(lu);
         if (anim != null) anim.SetBool("isRun", false);
     }
 }

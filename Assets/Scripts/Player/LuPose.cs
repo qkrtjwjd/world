@@ -31,6 +31,14 @@ public static class LuPose
         }
     }
 
+    static void SetRun(Transform lu, bool on)
+    {
+        var anim = lu != null ? lu.GetComponent<Animator>() : null;
+        if (anim == null || !anim.isActiveAndEnabled) return;
+        foreach (var p in anim.parameters)
+            if (p.name == "isRun" && p.type == AnimatorControllerParameterType.Bool) { anim.SetBool("isRun", on); return; }
+    }
+
     /// <summary>
     /// 물건을 피해 몸을 돌린다 — 유의 의자 2회째부터(D-4-1 · C-16-11). 물건 반대쪽을 보고 반 칸 물러선다.
     /// 조작을 잠깐(0.4초) 막아 모션이 반응이라는 것이 보이게 한다.
@@ -46,18 +54,28 @@ public static class LuPose
         var ctrl = YarnDialogue.LockPlayer();
         Face(lu, away);
         var rb = lu.GetComponent<Rigidbody2D>();
-        Vector2 from = lu.position, to = from + away * step;
-        const float dur = 0.25f;
+        Vector2 from = lu.position, to = from + away * MoveValues.Get("집_루_유의의자피함_거리", step);
+        // 우편함 18: 곧은 선이 아니라 가로 먼저 → 세로로 물러선다. 구간이 바뀌면 그 쪽을 보고, 걷는 동안 걷기 그림을 재생한다.
+        var path = AxisPath.Between(from, to);
+        Face(lu, path.Direction);
+        SetRun(lu, true);
+        PixelSnap.Begin(lu);
+        float dur = MoveValues.Get("집_루_유의의자피함_초", 0.25f);
+        Vector2 lastDir = path.Direction;
+        int leg = 0;
         for (float t = 0f; t < dur; t += Time.fixedDeltaTime)
         {
             yield return new WaitForFixedUpdate();
-            Vector2 p = Vector2.Lerp(from, to, t / dur);
+            Vector2 p = path.AtStepwise(path.Length * (t / dur), ref leg, out Vector2 legDir);
+            if (legDir != lastDir) { Face(lu, legDir); SetRun(lu, true); lastDir = legDir; }
             // MovePosition 은 쓰지 않는다 — 동적 바디에서는 속도로 바뀌는데 SimplePlayerController.FixedUpdate 가
             // 매 스텝 속도를 덮어써 움직이지 않는다(2026-10-25 실측). 위치를 직접 옮긴다.
             if (rb != null) rb.position = p;
             lu.position = p;
         }
-        yield return new WaitForSeconds(0.15f);
+        PixelSnap.End(lu);
+        SetRun(lu, false);
+        yield return new WaitForSeconds(MoveValues.Get("집_루_유의의자피함뒤_초", 0.15f));
         YarnDialogue.UnlockPlayer(ctrl);
     }
 }

@@ -205,15 +205,21 @@ public class TutorialBattleManager : MonoBehaviour
             }
             var rb = enemyObject.GetComponent<Rigidbody2D>();
             float t = 0f;
-            while (t < 3f && Vector2.Distance(enemyObject.transform.position, lu.position) > wolf2StopDistance)
+            // 우편함 18: 곧은 선(대각선)이 아니라 가로 먼저 → 세로로 다가온다. 멈추는 조건(거리 · 상한 초)은 그대로다.
+            float approachSpeed = MoveValues.Get("S19A_늑대_다가옴_속도", wolf2ApproachSpeed);
+            float approachLimit = MoveValues.Get("S19A_늑대_다가옴상한_초", 3f);
+            PixelSnap.Begin(enemyObject.transform);
+            while (t < approachLimit && Vector2.Distance(enemyObject.transform.position, lu.position) > wolf2StopDistance)
             {
-                Vector2 step = ((Vector2)lu.position - (Vector2)enemyObject.transform.position).normalized
-                               * wolf2ApproachSpeed * Time.fixedDeltaTime;
+                Vector2 d = (Vector2)lu.position - (Vector2)enemyObject.transform.position;
+                Vector2 axis = Mathf.Abs(d.x) > 0.02f ? new Vector2(Mathf.Sign(d.x), 0f) : new Vector2(0f, Mathf.Sign(d.y));
+                Vector2 step = axis * Mathf.Min(approachSpeed * Time.fixedDeltaTime, Mathf.Abs(axis.x != 0f ? d.x : d.y));
                 if (rb != null) rb.MovePosition(rb.position + step);
                 else enemyObject.transform.position += (Vector3)step;
                 t += Time.fixedDeltaTime;
                 yield return new WaitForFixedUpdate();
             }
+            PixelSnap.End(enemyObject.transform);
             if (rb != null) rb.linearVelocity = Vector2.zero;
         }
         YarnDialogue.UnlockPlayer(ctrl);

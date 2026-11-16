@@ -193,7 +193,7 @@ public class VillagePatrolController : MonoBehaviour
             patrol.Halt();
             var walker = SeraStageWalker.On(patrol.animator);
             if (walker != null)
-                yield return walker.WalkNear(lu.transform.position, handReachDistance, approachWalkSpeed);
+                yield return walker.WalkNear(lu.transform.position, handReachDistance, MoveValues.Get("BE02_세라_다가옴_속도", approachWalkSpeed));   // 우편함 18 — 값 에셋(없으면 씬 값) · 걸음은 가로 · 세로로만(SeraStageWalker)
         }
         yield return new WaitForSeconds(0.4f);
 

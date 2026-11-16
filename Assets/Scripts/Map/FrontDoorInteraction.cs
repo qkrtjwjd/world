@@ -356,23 +356,33 @@ public class FrontDoorInteraction : MonoBehaviour
         Vector2 from = rb != null ? rb.position : (Vector2)lu.transform.position;
         Vector2 away = from - (Vector2)KnobTarget.position;
         if (away.sqrMagnitude < 0.0001f) away = Vector2.up;
-        Vector2 to = from + away.normalized * knobRecoilDistance;
+        Vector2 to = from + away.normalized * MoveValues.Get("S06_루_손잡이물러남_거리", knobRecoilDistance);
 
-        const float duration = 0.12f;
+        // 우편함 18: 곧은 선이 아니라 가로 먼저 → 세로로 물러난다. 바라보는 방향(문 쪽)은 그대로 두고,
+        //   물러나는 동안 그 방향의 걷기 그림을 재생한다(뒷걸음 그림이 올 때까지). 그리는 위치는 1px 에 맞춘다.
+        var path = AxisPath.Between(from, to);
+        var anim = lu.GetComponent<Animator>();
+        if (anim != null) anim.SetBool("isRun", true);
+        PixelSnap.Begin(lu.transform);
+        float duration = MoveValues.Get("S06_루_손잡이물러남_초", 0.12f);
         float t = 0f;
+        int leg = 0;
         while (t < duration)
         {
             t += Time.deltaTime;
-            SetLuPosition(lu, rb, Vector2.Lerp(from, to, t / duration));
+            SetLuPosition(lu, rb, path.AtStepwise(path.Length * Mathf.Clamp01(t / duration), ref leg, out _));
             yield return null;
         }
         SetLuPosition(lu, rb, to);
+        PixelSnap.End(lu.transform);
+        if (anim != null) anim.SetBool("isRun", false);
     }
 
     static void SetLuPosition(ClearSky.SimplePlayerController lu, Rigidbody2D rb, Vector2 p)
     {
         if (rb != null) { rb.position = p; rb.linearVelocity = Vector2.zero; }
-        else lu.transform.position = new Vector3(p.x, p.y, lu.transform.position.z);
+        // 우편함 18: transform 도 같이 — 그림이 물리 주기를 기다리지 않게(물러남이 한 주기에 모퉁이를 넘어 대각으로 보이지 않게).
+        lu.transform.position = new Vector3(p.x, p.y, lu.transform.position.z);
     }
 
     // ─── S#13 ────────────────────────────────────────────────────────────
@@ -501,15 +511,27 @@ public class FrontDoorInteraction : MonoBehaviour
         if (anim != null) { anim.SetInteger("dir", dir); anim.SetBool("isRun", true); }
 
         // 잠긴 컨트롤러가 FixedUpdate 마다 속도를 0 으로 되돌리므로 위치로 옮긴다.
+        // 우편함 18: 가로 · 세로로만 걷는다(지금 yardWalkOut (0, −1.1) 은 그대로 세로 한 구간).
         float speed = Mathf.Max(0.1f, lu.walkSpeed);
-        while (true)
+        var path = AxisPath.Between(rb != null ? rb.position : (Vector2)lu.transform.position, to);
+        PixelSnap.Begin(lu.transform);
+        while (!path.Done)
         {
-            Vector2 p = rb != null ? rb.position : (Vector2)lu.transform.position;
-            Vector2 np = Vector2.MoveTowards(p, to, speed * Time.fixedDeltaTime);
+            Vector2 np = path.Step(speed * Time.fixedDeltaTime);
             if (rb != null) rb.MovePosition(np); else lu.transform.position = new Vector3(np.x, np.y, lu.transform.position.z);
-            if ((np - to).sqrMagnitude < 0.0001f) break;
+            if (path.LegChanged)
+            {
+                Vector2 ld = path.Direction;
+                int ldir = Mathf.Abs(ld.x) > Mathf.Abs(ld.y) ? 1 : (ld.y > 0f ? 2 : 0);
+                Vector3 ls = lu.transform.localScale;
+                ls.x = ldir == 1 ? Mathf.Abs(ls.x) * (ld.x > 0f ? -1f : 1f) : Mathf.Abs(ls.x);
+                lu.transform.localScale = ls;
+                if (anim != null) anim.SetInteger("dir", ldir);
+            }
+            if (path.Done) break;
             yield return new WaitForFixedUpdate();
         }
+        PixelSnap.End(lu.transform);
         if (anim != null) anim.SetBool("isRun", false);
     }
 

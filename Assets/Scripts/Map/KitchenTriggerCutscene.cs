@@ -569,7 +569,13 @@ public class KitchenTriggerCutscene : MonoBehaviour
         // 다리가 떨린다 — 이동 속도를 낮춰 조작감으로 전달한다.
         var player = Object.FindAnyObjectByType<ClearSky.SimplePlayerController>();
         float originalSpeed = player != null ? player.walkSpeed : 0f;
-        if (player != null) player.walkSpeed = originalSpeed * tremblingSpeedMultiplier;
+        float tremble = MoveValues.Get("S04H_루_떨리는걸음_배율", tremblingSpeedMultiplier);
+        if (player != null) player.walkSpeed = originalSpeed * tremble;
+        // 우편함 18 항목 8: 걷기 그림의 재생 속도도 같은 비율로 낮춘다(발 디딤과 이동 거리가 맞게).
+        var trembleAnim = player != null ? player.GetComponent<Animator>() : null;
+        float originalAnimSpeed = trembleAnim != null ? trembleAnim.speed : 1f;
+        if (trembleAnim != null) trembleAnim.speed = originalAnimSpeed * tremble;
+        Dbg.Log($"[KitchenTriggerCutscene] S#04H 떨리는 다리 — 걸음 {originalSpeed:0.###} → {originalSpeed * tremble:0.###} · 그림 재생 {originalAnimSpeed:0.##} → {originalAnimSpeed * tremble:0.##}");
 
         // 이 구간은 플레이어가 직접 방으로 걸어간다. 부엌 · 거실에 묶어 두던 벽을 걷는다.
         if (breakfastAreaBlocker != null) breakfastAreaBlocker.SetActive(false);
@@ -603,6 +609,7 @@ public class KitchenTriggerCutscene : MonoBehaviour
 
         // 속도 복원 — 다리 떨림이 풀린다(정본 S#07: "이동 속도를 S#04H보다 빠르게 되돌린다").
         if (player != null) player.walkSpeed = originalSpeed;
+        if (trembleAnim != null) trembleAnim.speed = originalAnimSpeed;
 
         yield return _wait05s;
 
@@ -756,18 +763,25 @@ public class KitchenTriggerCutscene : MonoBehaviour
 
     public Vector2 SeraWindowSpot(Vector2 lu)
     {
+        Vector2 windowPt = MoveMarker.Pos(M_Window, seraWindowPoint);   // 우편함 18 — 씬 표식(없으면 위 필드 값)
         var col = kitchenWindowTrigger != null ? kitchenWindowTrigger.GetComponent<Collider2D>() : null;
-        if (col == null || !col.enabled || !col.gameObject.activeInHierarchy) return seraWindowPoint;   // 꺼진 콜라이더 bounds 는 0 이다
+        if (col == null || !col.enabled || !col.gameObject.activeInHierarchy) return windowPt;   // 꺼진 콜라이더 bounds 는 0 이다
         float min = col.bounds.min.x, max = col.bounds.max.x;
-        if (max - min <= 0.01f || lu.x < min || lu.x > max) return seraWindowPoint;
+        if (max - min <= 0.01f || lu.x < min || lu.x > max) return windowPt;
 
         float center = (min + max) * 0.5f;
         float side;
-        if (Mathf.Abs(lu.x - center) < SeraWindowCenterBand) side = Mathf.Sign(seraSinkPoint.x - center);   // 정중앙 근처 — 싱크대 쪽
+        if (Mathf.Abs(lu.x - center) < SeraWindowCenterBand) side = Mathf.Sign(MoveMarker.Pos(M_Sink, seraSinkPoint).x - center);   // 정중앙 근처 — 싱크대 쪽
         else side = lu.x < center ? 1f : -1f;                                                  // 루와 먼 쪽(넓은 쪽)
         float x = Mathf.Clamp(lu.x + side * seraWindowSideGap, min + seraWindowEdgeInset, max - seraWindowEdgeInset);
-        return new Vector2(x, seraWindowPoint.y);
+        return new Vector2(x, windowPt.y);
     }
+
+    // ── 우편함 18 — S#04 동선 표식 이름 · 세라 걸음 값(동선표.md) ──
+    public const string M_FrontDoor = "동선_S04_세라_현관";
+    public const string M_Sink      = "동선_S04_세라_싱크대";
+    public const string M_Window    = "동선_S04_세라_창가";
+    float SeraSpeed => MoveValues.Get("S04_세라_걸음_속도", seraWalkSpeed);
 
     /// <summary>
     /// 세라 → target 곧은 길이 루 곁을 <see cref="seraPassLuClearance"/> 보다 가까이 지나가면(루가 길 앞쪽에 있을 때만 — 루에게서 멀어지는 길은 그대로),
@@ -787,7 +801,7 @@ public class KitchenTriggerCutscene : MonoBehaviour
         float side = Vector2.Dot(rel, n);
         if (Mathf.Abs(side) >= seraPassLuClearance) yield break;    // 충분히 비켜 지나간다
         Vector2 away = side > 0f ? -n : n;                          // 길의 루 반대편
-        yield return w.WalkTo(lu + away * seraPassLuClearance, seraWalkSpeed);
+        yield return w.WalkTo(lu + away * seraPassLuClearance, SeraSpeed);
     }
 
     static Vector2 LuPosition()
@@ -807,29 +821,32 @@ public class KitchenTriggerCutscene : MonoBehaviour
         var w = SeraWalker;
         if (w == null || !w.isActiveAndEnabled) yield break;
 
+        // 우편함 18: 자리는 씬 표식(없으면 위 필드 값) · 속도는 값 에셋(없으면 씬 값). 걸음은 가로 · 세로로만(SeraStageWalker).
+        Vector2 doorPt = MoveMarker.Pos(M_FrontDoor, seraFrontDoorPoint);
+        Vector2 sinkPt = MoveMarker.Pos(M_Sink, seraSinkPoint);
         switch (mark)
         {
             case "door":
-                yield return w.WalkAround(seraFrontDoorPoint, SeraAvoidRect(), seraWalkSpeed);
+                yield return w.WalkAround(doorPt, SeraAvoidRect(), SeraSpeed);
                 w.Face(Vector2.down);
                 break;
             case "sink":
-                yield return SeraPassLu(w, seraSinkPoint);
-                yield return w.WalkAround(seraSinkPoint, SeraAvoidRect(), seraWalkSpeed);
+                yield return SeraPassLu(w, sinkPt);
+                yield return w.WalkAround(sinkPt, SeraAvoidRect(), SeraSpeed);
                 w.Face(Vector2.up);
                 break;
             case "window":
                 yield return SeraPassLu(w, SeraWindowSpot(LuPosition()));
-                yield return w.WalkAround(SeraWindowSpot(LuPosition()), SeraAvoidRect(), seraWalkSpeed);
+                yield return w.WalkAround(SeraWindowSpot(LuPosition()), SeraAvoidRect(), SeraSpeed);
                 // 거실 창문은 아래 벽(y −2.83)이다 — 창 너머 꽃을 보려면 아래를 본다(D S#04G). 2026-11-01: 예전 up 은 창이 위 벽이던 시절 값이라 창을 등졌다.
                 w.Face(Vector2.down);
                 break;
             case "table":
-                if (seraDiningSpawn != null) yield return w.WalkAround(seraDiningSpawn.position, SeraAvoidRect(), seraWalkSpeed);
+                if (seraDiningSpawn != null) yield return w.WalkAround(seraDiningSpawn.position, SeraAvoidRect(), SeraSpeed);
                 w.FaceToward(LuPosition());
                 break;
             case "lu":
-                yield return w.WalkAround(LuPosition(), SeraAvoidRect(), seraWalkSpeed, seraNearLuDistance);
+                yield return w.WalkAround(LuPosition(), SeraAvoidRect(), SeraSpeed, seraNearLuDistance);
                 break;
             default:
                 Debug.LogWarning($"[KitchenTriggerCutscene] sera_walk: 모르는 자리 '{mark}' — door·sink·window·table·lu 중 하나");

@@ -63,6 +63,7 @@ public class SeraStageWalker : MonoBehaviour
     {
         if (!_saved) return;
         StopAllCoroutines();
+        PixelSnap.EndAll(transform);
         transform.position   = _savedPosition;
         transform.localScale = _savedScale;
         if (Anim != null)
@@ -119,41 +120,66 @@ public class SeraStageWalker : MonoBehaviour
     }
 
     /// <summary>
-    /// target 까지 곧게 걷는다. speed 가 0 이하면 <see cref="walkSpeed"/>.
+    /// target 까지 걷는다. speed 가 0 이하면 <see cref="walkSpeed"/>.
     /// 세라 자신의 코루틴으로 돈다 — 호출부는 <c>yield return</c> 로 기다리거나 흘려보내고, <see cref="Stop"/> 으로 세운다.
+    /// 우편함 18: 곧은 선(대각선)이 아니라 가로 먼저 → 세로 두 구간으로 걷는다(<paramref name="verticalFirst"/> 이면 세로 먼저).
+    ///   구간이 바뀔 때마다 그 구간 쪽을 보고, 꺾이는 곳에서 멈추지 않는다. 그리는 위치만 1px 에 맞춘다(<see cref="PixelSnap"/>).
     /// </summary>
-    public Coroutine WalkTo(Vector2 target, float speed = 0f) => StartCoroutine(WalkRoutine(target, speed));
+    public Coroutine WalkTo(Vector2 target, float speed = 0f) => StartCoroutine(WalkRoutine(target, speed, false));
+    // 우편함 18: 표식에 「세로 먼저」가 꺼져 있어도, 가로 먼저 길이 가구 · 벽에 막히고 세로 먼저 길이 열려 있으면 세로 먼저로 걷는다(AxisPath.AddAuto).
 
-    /// <summary>target 쪽으로 걷되 stopShort 만큼 못 미쳐 멈추고 target 을 본다. 사람에게 다가갈 때 쓴다.</summary>
+    /// <summary><see cref="WalkTo(Vector2, float)"/> 와 같되 세로 먼저 걸을지 정한다(표식의 「세로 먼저」).</summary>
+    public Coroutine WalkTo(Vector2 target, float speed, bool verticalFirst) => StartCoroutine(WalkRoutine(target, speed, verticalFirst));
+
+    /// <summary>씬의 표식(<see cref="MoveMarker"/>)으로 걷는다. 표식이 없으면 fallback 자리로(원래 값).</summary>
+    public Coroutine WalkToMarker(string markerName, Vector2 fallback, float speed = 0f)
+        => StartCoroutine(WalkRoutine(MoveMarker.Pos(markerName, fallback), speed, MoveMarker.VerticalFirst(markerName)));
+
+    /// <summary>target 쪽으로 걷되 stopShort 만큼(걷는 길을 따라) 못 미쳐 멈추고 target 을 본다. 사람에게 다가갈 때 쓴다.</summary>
     public Coroutine WalkNear(Vector2 target, float stopShort, float speed = 0f) => StartCoroutine(WalkNearRoutine(target, stopShort, speed));
 
-    IEnumerator WalkRoutine(Vector2 target, float speed)
+    IEnumerator WalkRoutine(Vector2 target, float speed, bool verticalFirst)
     {
-        Vector3 start = transform.position;
-        Vector3 end   = new Vector3(target.x, target.y, start.z);
-        float distance = Vector2.Distance(start, end);
-        if (distance < 0.001f) yield break;
-
-        Face(end - start);
-        Anim?.SetFloat(SpeedParam, 1f);
-
-        float duration = distance / Mathf.Max(0.01f, speed > 0f ? speed : walkSpeed);
-        float elapsed = 0f;
-        while (elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-            transform.position = Vector3.Lerp(start, end, elapsed / duration);
-            yield return null;
-        }
-        transform.position = end;
-        Anim?.SetFloat(SpeedParam, 0f);
+        yield return WalkPath(new AxisPath(Position).AddAuto(target, verticalFirst, transform, name).Begin(), speed);
     }
+
+    /// <summary>가로 · 세로 경로를 일정한 빠르기로 걷는다. 구간마다 그 쪽을 본다.</summary>
+    IEnumerator WalkPath(AxisPath path, float speed)
+    {
+        if (path.Done || path.Length < 0.001f) yield break;
+        float z = transform.position.z;
+        float v = Mathf.Max(0.01f, speed > 0f ? speed : walkSpeed);
+
+        Face(path.Direction);
+        Anim?.SetFloat(SpeedParam, 1f);
+        PixelSnap.Begin(transform);
+        try
+        {
+            // 앞 걸음이 이 프레임에 끝났으면(걸음이 이어질 때) 한 프레임 뒤에 출발한다 — 한 프레임에 두 축이 함께 움직이지 않게.
+            if (_lastMoveFrame == Time.frameCount) yield return null;
+            while (!path.Done)
+            {
+                Vector2 p = path.Step(v * Time.deltaTime);
+                transform.position = new Vector3(p.x, p.y, z);
+                _lastMoveFrame = Time.frameCount;
+                if (path.LegChanged) Face(path.Direction);
+                if (path.Done) break;
+                yield return null;
+            }
+        }
+        finally
+        {
+            PixelSnap.End(transform);
+            Anim?.SetFloat(SpeedParam, 0f);
+        }
+    }
+
+    int _lastMoveFrame = -1;
 
     IEnumerator WalkNearRoutine(Vector2 target, float stopShort, float speed)
     {
-        Vector2 d = target - Position;
-        if (d.magnitude > stopShort)
-            yield return WalkRoutine(target - d.normalized * stopShort, speed);
+        var path = new AxisPath(Position).AddAuto(target, false, transform, name).Begin().TrimEnd(stopShort);
+        yield return WalkPath(path, speed);
         FaceToward(target);
     }
 
@@ -169,18 +195,27 @@ public class SeraStageWalker : MonoBehaviour
 
     IEnumerator WalkAroundRoutine(Vector2 target, Rect avoid, float speed, float stopShort)
     {
-        var path = Route(Position, target, avoid);
-        for (int i = 0; i < path.Count; i++)
+        // 우편함 18: 꺾는 점 사이도 가로 · 세로로만 걷는다. 구간마다 가로 먼저 · 세로 먼저 중 가구를 지나지 않는 쪽을 고른다.
+        var route = Route(Position, target, avoid);
+        var path = new AxisPath(Position);
+        Vector2 from = Position;
+        foreach (var p in route)
         {
-            Vector2 p = path[i];
-            if (i == path.Count - 1 && stopShort > 0f)
+            bool hCross = false, vCross = false;
+            if (avoid.width > 0f && avoid.height > 0f)
             {
-                Vector2 d = target - Position;
-                if (d.magnitude <= stopShort) break;
-                p = target - d.normalized * stopShort;
+                Vector2 hCorner = new Vector2(p.x, from.y), vCorner = new Vector2(from.x, p.y);
+                hCross = Crosses(from, hCorner, avoid) || Crosses(hCorner, p, avoid);
+                vCross = Crosses(from, vCorner, avoid) || Crosses(vCorner, p, avoid);
             }
-            yield return WalkRoutine(p, speed);
+            if (hCross && !vCross) path.Add(p, true);
+            else if (!hCross && vCross) path.Add(p, false);
+            else path.AddAuto(p, false, transform, name);   // 식탁 묶음으로 못 가르면 다른 가구 · 벽으로 고른다
+            from = p;
         }
+        path.Begin();
+        if (stopShort > 0f) path.TrimEnd(stopShort);
+        yield return WalkPath(path, speed);
         if (stopShort > 0f) FaceToward(target);
     }
 
@@ -266,6 +301,7 @@ public class SeraStageWalker : MonoBehaviour
     public void Stop()
     {
         StopAllCoroutines();
+        PixelSnap.EndAll(transform);
         Anim?.SetFloat(SpeedParam, 0f);
     }
 }

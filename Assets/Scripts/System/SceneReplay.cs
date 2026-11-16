@@ -1,0 +1,246 @@
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// 장면 다시 보기 — 개발 전용(우편함 18 · 항목 9). 씬 번호를 골라 그 컷신부터 바로 시작한다.
+/// 에디터와 개발 빌드(Development Build)에서만 컴파일된다 — 출시 빌드에는 이 코드가 없다.
+///
+/// 쓰는 법
+///   · 에디터 메뉴 「무채색 낙원 ▸ 장면 다시 보기 ▸ S17D」(재생 중이 아니면 재생을 시작한 뒤 그 장면으로 간다)
+///   · 원격 플레이 장치 요청 한 줄: <c>장면 S17D</c>
+///   · 개발 빌드 실행 인자: <c>-장면 S17D</c>
+/// 대사는 평소처럼 넘긴다. 앞 장면을 건너뛰고 상태만 맞추므로, 다시 보기는 움직임 · 연출 확인용이다(저장 · 진행 판정 확인용이 아니다).
+/// </summary>
+public static class SceneReplay
+{
+    public class Entry
+    {
+        public string Id, Scene, What;
+        public Func<IEnumerator> Setup;
+        public bool Night;   // 밤 장면(새 게임처럼 시작)
+    }
+
+    const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+    const BindingFlags SF = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+
+    static readonly string[] KitchenParts = { "S04A", "S04B", "S04C", "S04D", "S04E", "S04F", "S04G", "S04H" };
+    static readonly string[] KitchenMethods = { "RunS4A_ThreePlates", "RunS4B_Doorbell", "RunS4C_Eavesdrop", "RunS4D_Note",
+                                                "RunS4E_Marshmallow", "RunS4F_YardSugar", "RunS4G_Refuse", "RunS4H_Window" };
+
+    static List<Entry> _entries;
+    public static IReadOnlyList<Entry> Entries
+    {
+        get
+        {
+            if (_entries != null) return _entries;
+            _entries = new List<Entry>
+            {
+                new Entry { Id = "S01", Scene = "Home", Night = true, What = "집 · 밤 처음부터(오프닝 독백 · 부엉이)", Setup = () => Nothing() },
+                new Entry { Id = "S02", Scene = "Home", Night = true, What = "집 · 밤 — 부엉이 대사 뒤 창문에 닿은 것으로 하고 세라 개입부터", Setup = () => SkipToWindow() },
+            };
+            for (int i = 0; i < KitchenParts.Length; i++)
+            {
+                int k = i;
+                _entries.Add(new Entry { Id = KitchenParts[k], Scene = "Home", What = $"집 · 아침 — {KitchenParts[k]} 부터 S#04H 까지", Setup = () => Kitchen(k) });
+            }
+            _entries.Add(new Entry { Id = "S06", Scene = "Home", What = "집 · 낮 — 세라 외출 뒤 현관 앞(손잡이는 E 로)", Setup = () => AfterBreakfast(new Vector2(-0.02f, -1.9f)) });
+            _entries.Add(new Entry { Id = "BE01", Scene = "Home", What = "집 · 낮 — 탈출 제한 시간을 1초로 줄여 BE#01 부터", Setup = () => BadEnding01() });
+            _entries.Add(new Entry { Id = "S14", Scene = "MapScene", What = "마을 진입(순찰 1회차)", Setup = () => Nothing() });
+            _entries.Add(new Entry { Id = "S16", Scene = "MapScene", What = "숲 — 쿠루 재회 앞(대사는 넘긴다)", Setup = () => ForestAt(new Vector2(-18.9f, -40.4f), join: false) });
+            _entries.Add(new Entry { Id = "S17D", Scene = "MapScene", What = "숲 — 늑대 1 정화 뒤 마무리 노드(쿠루 앞장)", Setup = () => ForestNode(new Vector2(-18.3f, -43.6f), "Forest_Wolf_KillEnd") });
+            _entries.Add(new Entry { Id = "S19D", Scene = "MapScene", What = "숲 — 늑대 2 처치 뒤 마무리 노드(쿠루 퇴장)", Setup = () => ForestNode(new Vector2(-21.3f, -45.0f), "Forest_Wolf2_KillEnd") });
+            _entries.Add(new Entry { Id = "S21", Scene = "MapScene", What = "숲 — 결계 앞 데모 종료 연출(ForcePlay)", Setup = () => Barrier() });
+            return _entries;
+        }
+    }
+
+    public static bool Busy { get; private set; }
+    public static string Status { get; private set; } = "";
+
+    public static Entry Find(string id)
+    {
+        foreach (var e in Entries) if (string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase)) return e;
+        return null;
+    }
+
+    /// <summary>그 장면부터 시작한다. 재생 중이어야 한다. 모르는 번호면 false.</summary>
+    public static bool Play(string id)
+    {
+        var e = Find(id);
+        if (e == null)
+        {
+            Status = $"모르는 장면 '{id}' — " + string.Join(" · ", Ids());
+            Debug.LogWarning("[SceneReplay] " + Status);
+            return false;
+        }
+        Busy = true;
+        Status = $"{e.Id} 준비 중";
+        SceneReplayRunner.Run(Go(e));
+        return true;
+    }
+
+    public static IEnumerable<string> Ids() { foreach (var e in Entries) yield return e.Id; }
+
+    static IEnumerator Go(Entry e)
+    {
+        Debug.Log($"[SceneReplay] {e.Id} — {e.What}");
+        Time.timeScale = 1f;
+        GameState.ResetForNewGame();
+        if (!e.Night)
+        {
+            GameState.isNightSequenceWatched = true;
+            if (e.Id.StartsWith("S04")) GameState.isBreakfastWatched = true;   // 자동 시작을 막고 아래에서 그 부분부터 돌린다
+        }
+        PlayerInputLock.Instance?.ForceUnlock();
+        SceneManager.LoadScene(e.Scene);
+        yield return null;
+        yield return null;
+        // 씬 Start 들이 돌 시간을 준다.
+        float until = Time.realtimeSinceStartup + 1.0f;
+        while (Time.realtimeSinceStartup < until) yield return null;
+        IEnumerator setup = null;
+        try { setup = e.Setup(); }
+        catch (Exception ex) { Fail(e, ex); yield break; }
+        while (true)
+        {
+            object cur;
+            try { if (!setup.MoveNext()) break; cur = setup.Current; }
+            catch (Exception ex) { Fail(e, ex); yield break; }
+            yield return cur;
+        }
+        Status = $"{e.Id} 시작함";
+        Busy = false;
+    }
+
+    static void Fail(Entry e, Exception ex)
+    {
+        Status = $"{e.Id} 실패 — {ex.GetType().Name}: {ex.Message}";
+        Debug.LogError("[SceneReplay] " + Status);
+        Busy = false;
+    }
+
+    // ── 장면별 준비 ─────────────────────────────
+
+    static IEnumerator Nothing() { yield break; }
+
+    static IEnumerator SkipToWindow()
+    {
+        var night = UnityEngine.Object.FindAnyObjectByType<NightSequenceManager>();
+        if (night == null) throw new Exception("NightSequenceManager 없음");
+        // 부엉이 대사가 끝나 조작이 풀리는 순간 창문에 닿은 것으로 한다(대사는 평소처럼 넘긴다).
+        while (PlayerInputLock.Instance != null && (PlayerInputLock.Instance.IsLocked || YarnDialogue.IsRunning)) yield return null;
+        night.OnWindowReached();
+    }
+
+    static void PlaceLu(Vector2 p)
+    {
+        var lu = PlayerStats.Instance != null ? PlayerStats.Instance.transform : GameObject.FindWithTag("Player")?.transform;
+        if (lu == null) throw new Exception("루 없음");
+        lu.position = new Vector3(p.x, p.y, lu.position.z);
+        var rb = lu.GetComponent<Rigidbody2D>();
+        if (rb != null) { rb.position = p; rb.linearVelocity = Vector2.zero; }
+        Physics2D.SyncTransforms();
+        CameraFollow.Instance?.SnapCameraToFollow();
+    }
+
+    static IEnumerator Kitchen(int from)
+    {
+        var kc = KitchenTriggerCutscene.Instance;
+        if (kc == null) throw new Exception("KitchenTriggerCutscene 없음");
+        kc.TeleportToDiningTable();
+        if (kc.diningPlates != null) kc.diningPlates.Show(true);
+        ObjectiveManager.Instance?.HideHUD();
+        var ctrl = YarnDialogue.LockPlayer();
+        RoomMaskController.BeginEvent();
+        for (int i = from; i < KitchenMethods.Length; i++)
+        {
+            var m = typeof(KitchenTriggerCutscene).GetMethod(KitchenMethods[i], F);
+            if (m == null) throw new Exception(KitchenMethods[i] + " 없음");
+            Status = $"{KitchenParts[i]} 재생 중";
+            yield return kc.StartCoroutine((IEnumerator)m.Invoke(kc, null));
+        }
+        RoomMaskController.EndEvent();
+        YarnDialogue.UnlockPlayer(ctrl);
+        GameState.isSeraOut = true;
+    }
+
+    static IEnumerator AfterBreakfast(Vector2 luAt)
+    {
+        GameState.isBreakfastWatched = true;
+        GameState.isSeraOut = true;
+        GameState.isYardSugarSeen = true;
+        var kc = KitchenTriggerCutscene.Instance;
+        if (kc != null && kc.seraAnimator != null) kc.seraAnimator.gameObject.SetActive(false);
+        if (kc != null && kc.breakfastAreaBlocker != null) kc.breakfastAreaBlocker.SetActive(false);
+        RoomTransfer.CurrentRoom?.ExitRoom();
+        CameraFollow.Instance?.SetBound(null, snap: true);
+        PlaceLu(luAt);
+        yield break;
+    }
+
+    static IEnumerator BadEnding01()
+    {
+        yield return AfterBreakfast(new Vector2(-0.02f, -1.9f));
+        HouseEscapePressureController.Begin(true);
+        var c = typeof(HouseEscapePressureController).GetField("_instance", SF)?.GetValue(null) as HouseEscapePressureController;
+        if (c != null) c.timeLimit = 1f;
+    }
+
+    static IEnumerator ForestAt(Vector2 luAt, bool join)
+    {
+        PlaceLu(luAt);
+        if (!join) yield break;
+        var kuruDir = UnityEngine.Object.FindAnyObjectByType<KuruReunionDirector>();
+        if (kuruDir == null) throw new Exception("KuruReunionDirector 없음");
+        GameState.isKuruJoined = true;
+        typeof(KuruReunionDirector).GetMethod("BeginFollowing", F)?.Invoke(kuruDir, null);
+        var kuru = kuruDir.GetComponent<CompanionFollow>();
+        yield return null;
+        if (kuru != null) kuru.TeleportTo(luAt + new Vector2(0f, 0.85f));
+        var entrance = UnityEngine.Object.FindAnyObjectByType<ForestEntranceDirector>();
+        CameraDirector.Instance?.Track(entrance != null ? entrance.forwardOffset : Vector2.zero);
+        yield return null;
+    }
+
+    static IEnumerator ForestNode(Vector2 luAt, string node)
+    {
+        // 필드의 늑대가 루를 보고 전투를 걸지 않게 끈다(노드만 본다).
+        foreach (var n in new[] { "Enemy", "Enemy (1)" }) { var go = GameObject.Find(n); if (go != null) go.SetActive(false); }
+        yield return ForestAt(luAt, join: true);
+        float until = Time.realtimeSinceStartup + 1f;
+        while (Time.realtimeSinceStartup < until) yield return null;
+        SceneReplayRunner.Run(YarnDialogue.PlayAndWait(node, lockPlayer: true));
+    }
+
+    static IEnumerator Barrier()
+    {
+        yield return ForestAt(new Vector2(-18.9f, -40.4f), join: true);
+        var fb = UnityEngine.Object.FindAnyObjectByType<ForestBarrierDirector>();
+        if (fb == null) throw new Exception("ForestBarrierDirector 없음");
+        fb.ForcePlay();
+    }
+
+    /// <summary>개발 빌드 실행 인자 <c>-장면 S17D</c>. 타이틀이 뜬 뒤 그 장면으로 간다.</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void FromCommandLine()
+    {
+        string id = null;
+#if UNITY_EDITOR
+        id = UnityEditor.SessionState.GetString("SceneReplay.Pending", "");
+        UnityEditor.SessionState.EraseString("SceneReplay.Pending");
+#endif
+        if (string.IsNullOrEmpty(id))
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == "-장면" || args[i] == "-scene") { id = args[i + 1]; break; }
+        }
+        if (!string.IsNullOrEmpty(id)) Play(id);
+    }
+}
+#endif

@@ -407,7 +407,7 @@ public class BadEndingDirector : MonoBehaviour
         PlaySfxIfNamed(sfxKeySlipName);
         yield return KeyTurnMotion();
         yield return new WaitForSecondsRealtime(0.3f);
-        yield return StepLu(Vector2.up * 0.25f, 0.12f);
+        yield return StepLu(Vector2.up * MoveValues.Get("BE01a_루_물러남_거리", 0.25f), MoveValues.Get("BE01a_루_물러남_초", 0.12f));
         yield return new WaitForSecondsRealtime(0.5f);
 
         // 조임이 끝까지 간다 → 그대로 암전(477). 가장자리 효과가 접근성 설정으로 꺼져 있어도 암전은 온다.
@@ -478,7 +478,12 @@ public class BadEndingDirector : MonoBehaviour
         PlaySfxIfNamed(sfxDoorOpenName);
         yield return new WaitForSecondsRealtime(0.5f);
 
-        ShowSera(seraEnterPoint);
+        // 우편함 18 항목 7: 현관문 자리 표식이 있으면 거기서 모습이 켜지고, 들어선 자리까지 걸어 들어온다.
+        //   표식이 없으면 전처럼 들어선 자리(seraEnterPoint)에서 켜진다.
+        bool fromDoor = MoveMarker.Find(M_BE01c_Door) != null;
+        Vector2 enterPt = MoveMarker.Pos(M_BE01c_Enter, seraEnterPoint);
+        ShowSera(fromDoor ? MoveMarker.Pos(M_BE01c_Door, seraEnterPoint) : enterPt);
+        if (seraObject != null) Dbg.Log($"[BadEndingDirector] BE#01-c 세라 모습 켜짐 — {(Vector2)seraObject.transform.position}");
         _seraWalker?.Face(Vector2.up);
         yield return new WaitForSecondsRealtime(0.3f);
         PlaySfxIfNamed(sfxBasketDownName);
@@ -486,19 +491,20 @@ public class BadEndingDirector : MonoBehaviour
 
         // 세라 걸음은 집 컷씬과 같은 빠르기다 — 세라는 어느 장면에서도 서두르지 않는다(우편함 17 · 1.6 → 1.2).
         //   walkSpeed(씬 1.6)는 루 걸음에만 남는다.
-        if (_seraWalker != null) yield return _seraWalker.WalkTo(seraGreetPoint, MovementBeats.SeraCutsceneWalkSpeed);
+        if (_seraWalker != null && fromDoor) yield return _seraWalker.WalkTo(enterPt, MovementBeats.SeraCutsceneWalkSpeed, MoveMarker.VerticalFirst(M_BE01c_Enter));
+        if (_seraWalker != null) yield return _seraWalker.WalkToMarker(M_BE01c_Greet, seraGreetPoint, MovementBeats.SeraCutsceneWalkSpeed);
         _seraWalker?.FaceToward(LuPosition);
 
         // 루는 세라가 들어와 설 때까지 정면을 보고 있다가, 고개만 돌린다.
         yield return WaitBeat();
-        FaceLu(seraGreetPoint - LuPosition);
+        FaceLu(MoveMarker.Pos(M_BE01c_Greet, seraGreetPoint) - LuPosition);
         yield return new WaitForSecondsRealtime(0.4f);
 
         yield return YarnDialogue.PlayIfExists(yarnNode_BE01c, false);
 
         // 한번 바라보며 웃고 — 부엌으로 들어간다.
         yield return new WaitForSecondsRealtime(0.5f);
-        if (_seraWalker != null) yield return _seraWalker.WalkTo(seraKitchenPoint, MovementBeats.SeraCutsceneWalkSpeed);
+        if (_seraWalker != null) yield return _seraWalker.WalkToMarker(M_BE01c_Kitchen, seraKitchenPoint, MovementBeats.SeraCutsceneWalkSpeed);
         _seraWalker?.Face(Vector2.up);              // 싱크대를 향한다 — 저녁을 준비한다
         yield return WaitBeat();
     }
@@ -514,7 +520,7 @@ public class BadEndingDirector : MonoBehaviour
     {
         // 루도 일어나서 방으로 향한다.
         yield return new WaitForSecondsRealtime(0.4f);
-        yield return WalkLu(luLeaveSofaPoint);
+        yield return WalkLu(MoveMarker.Pos(M_BE01d_Sofa, luLeaveSofaPoint), MoveMarker.VerticalFirst(M_BE01d_Sofa));
         yield return FadeOut();
 
         // 암전 속에서 끈다. BE#01-c 는 b 의 고정 구도를 그대로 잇기 때문에 그 사이에 끄면 빛이 툭 꺼져 보인다.
@@ -550,7 +556,7 @@ public class BadEndingDirector : MonoBehaviour
         {
             yield return new WaitForSecondsRealtime(0.4f);
             if (luBedSpawn != null) SetLuPosition((Vector2)luBedSpawn.position + Vector2.down * 0.5f);
-            yield return WalkLu(luBedLeavePoint);
+            yield return WalkLu(MoveMarker.Pos(M_BE01d_Bed, luBedLeavePoint), MoveMarker.VerticalFirst(M_BE01d_Bed));
         }
 
         yield return FadeOut();
@@ -856,33 +862,63 @@ public class BadEndingDirector : MonoBehaviour
         SetLuPosition(home);
     }
 
-    /// <summary>짧게 한 걸음 — 손을 떼며 물러나는 동작.</summary>
+    /// <summary>
+    /// 짧게 한 걸음 — 손을 떼며 물러나는 동작.
+    /// 우편함 18: 바라보는 방향은 그대로 두고, 물러나는 동안 그 방향의 걷기 그림을 재생한다(뒷걸음 그림이 올 때까지).
+    ///   가로 · 세로로만 움직이고, 그리는 위치는 1px 에 맞춘다.
+    /// </summary>
     IEnumerator StepLu(Vector2 delta, float duration)
     {
+        var lu = Lu;
+        var anim = lu != null ? lu.GetComponent<Animator>() : null;
         Vector2 from = LuPosition, to = from + delta;
+        var path = AxisPath.Between(from, to);
+        if (anim != null) anim.SetBool("isRun", true);
+        if (lu != null) PixelSnap.Begin(lu.transform);
+        int leg = 0;
         for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
         {
-            SetLuPosition(Vector2.Lerp(from, to, t / duration));
+            SetLuPosition(path.AtStepwise(path.Length * (t / duration), ref leg, out _));
             yield return null;
         }
         SetLuPosition(to);
+        if (lu != null) PixelSnap.End(lu.transform);
+        if (anim != null) anim.SetBool("isRun", false);
     }
 
-    /// <summary>잠긴 루를 목표까지 걷게 한다. 컨트롤러가 잠겨 있어 위치로 옮긴다.</summary>
-    IEnumerator WalkLu(Vector2 target)
+    /// <summary>
+    /// 잠긴 루를 목표까지 걷게 한다. 컨트롤러가 잠겨 있어 위치로 옮긴다.
+    /// 우편함 18: 가로 먼저 → 세로(<paramref name="verticalFirst"/> 이면 세로 먼저)로 걷고, 구간마다 그 쪽을 본다.
+    /// </summary>
+    IEnumerator WalkLu(Vector2 target, bool verticalFirst = false)
     {
         var lu = Lu;
         if (lu == null) yield break;
         var anim = lu.GetComponent<Animator>();
-        FaceLu(target - LuPosition);
+        var path = new AxisPath(LuPosition).AddAuto(target, verticalFirst, lu.transform, "BE#01 루").Begin();
+        if (path.Done) yield break;
+        float speed = MoveValues.Get("BE01_루_걸음_속도", walkSpeed);
+        FaceLu(path.Direction);
         if (anim != null) anim.SetBool("isRun", true);
-        while ((LuPosition - target).sqrMagnitude > 0.0001f)
+        PixelSnap.Begin(lu.transform);
+        while (!path.Done)
         {
-            SetLuPosition(Vector2.MoveTowards(LuPosition, target, walkSpeed * Time.unscaledDeltaTime));
+            SetLuPosition(path.Step(speed * Time.unscaledDeltaTime));
+            if (path.LegChanged) { FaceLu(path.Direction); if (anim != null) anim.SetBool("isRun", true); }
+            if (path.Done) break;
             yield return null;
         }
+        PixelSnap.End(lu.transform);
         if (anim != null) anim.SetBool("isRun", false);
     }
+
+    // ── 우편함 18 — BE#01 동선 표식 이름(동선표.md) ──
+    public const string M_BE01c_Door    = "동선_BE01c_세라_현관문";
+    public const string M_BE01c_Enter   = "동선_BE01c_세라_들어선자리";
+    public const string M_BE01c_Greet   = "동선_BE01c_세라_인사";
+    public const string M_BE01c_Kitchen = "동선_BE01c_세라_부엌";
+    public const string M_BE01d_Sofa    = "동선_BE01d_루_소파떠남";
+    public const string M_BE01d_Bed     = "동선_BE01d_루_침대떠남";
 
     /// <summary>
     /// 방 안 지점이면 그 방에 들어가 경계로 카메라를 묶고, 방 밖이면 지금 방에서 나간다.

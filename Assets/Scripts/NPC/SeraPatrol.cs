@@ -342,14 +342,51 @@ public class SeraPatrol : MonoBehaviour
         var legs = LegPoints(zone);
         float speed = BaseWalkSpeed * SpeedMultiplier;
 
-        Vector3 from = transform.position;
-        foreach (var p in legs)
-        {
-            float seconds = Vector3.Distance(from, p) / Mathf.Max(0.01f, speed);
-            yield return MoveTo(p, seconds);
-            from = p;
-        }
+        // 우편함 18: 경유점 사이를 곧은 선(대각선)이 아니라 가로 먼저 → 세로로 걷는다. 경유점 · 구역 자리에 붙은
+        //   MoveMarker 의 「세로 먼저」를 켜면 그 자리로 올 때 세로부터 걷는다. 속도(BaseWalkSpeed — 곧은 선 길이 ÷ roundMoveSeconds)는 그대로다.
+        var path = new AxisPath(transform.position);
+        foreach (var p in legs) path.AddAuto(p, LegVerticalFirst(zone, p), transform, "마을 순찰 세라");
+        path.Begin();
+        yield return WalkAxis(path, speed);
         Dbg.Log($"[마을순찰] {RoundNumber}회차 · {zone.name} 도착 · 걸음 ×{SpeedMultiplier:0.##} ({speed:0.00}유닛/초) · t={Time.time:0.0}");
+    }
+
+    /// <summary>가로 · 세로 경로를 일정한 속도로 걷는다. 구간이 바뀔 때마다 그림 · 시야 방향을 그 구간 쪽으로 바꾼다(우편함 18).</summary>
+    IEnumerator WalkAxis(AxisPath path, float speed)
+    {
+        if (path.Done) { SetAnimatorSpeed(0f); yield break; }
+        float z = transform.position.z;
+        float v = Mathf.Max(0.01f, speed);
+
+        SetFacing(path.Direction);
+        SetAnimatorSpeed(1f);
+        // 이동 중에는 시야가 진행 방향으로 좁고 길어지며 회전하지 않는다 (C-14-3-2) — 꺾이는 곳에서만 방향을 바꾼다.
+        Vision?.SetState(SeraVisionState.Moving);
+        Vision?.SetFacing(path.Direction);
+        PixelSnap.Begin(transform);
+        while (!path.Done)
+        {
+            Vector2 q = path.Step(v * Time.deltaTime);
+            transform.position = new Vector3(q.x, q.y, z);
+            if (path.LegChanged)
+            {
+                SetFacing(path.Direction);
+                Vision?.SetFacing(path.Direction);
+            }
+            if (path.Done) break;
+            yield return null;
+        }
+        PixelSnap.End(transform);
+    }
+
+    /// <summary>그 자리(경유점 · 구역 자리)에 붙은 표식이 「세로 먼저」인가.</summary>
+    static bool LegVerticalFirst(PatrolZone zone, Vector3 p)
+    {
+        if (zone.waypoints != null)
+            foreach (var w in zone.waypoints)
+                if (w != null && (w.position - p).sqrMagnitude < 0.000001f) { var m = w.GetComponent<MoveMarker>(); return m != null && m.verticalFirst; }
+        if (zone.point != null) { var m = zone.point.GetComponent<MoveMarker>(); return m != null && m.verticalFirst; }
+        return false;
     }
 
     IEnumerator MoveTo(Vector3 target) => MoveTo(target, moveDuration);
@@ -450,6 +487,7 @@ public class SeraPatrol : MonoBehaviour
 
     void OnDisable()
     {
+        PixelSnap.EndAll(transform);
         if (_vision != null) _vision.OnTurnedToSound -= HandleTurnedToSound;
         if (_routine != null) { StopCoroutine(_routine); _routine = null; }
     }
