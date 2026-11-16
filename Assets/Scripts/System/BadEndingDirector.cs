@@ -504,6 +504,10 @@ public class BadEndingDirector : MonoBehaviour
 
         // 한번 바라보며 웃고 — 부엌으로 들어간다.
         yield return new WaitForSecondsRealtime(0.5f);
+        // 우편함 20: 부엌으로 갈 때 싱크대 줄(y 1.65)로 가면 책장 · 싱크대 아래를 스친다 — 거실 통로 줄(KitchenTriggerCutscene 표식 · y 1.40)까지 먼저 올라간다.
+        var corridor = MoveMarker.Find(KitchenTriggerCutscene.M_LivingTop);
+        if (_seraWalker != null && corridor != null)
+            yield return _seraWalker.WalkTo(new Vector2(_seraWalker.Position.x, corridor.transform.position.y), MovementBeats.SeraCutsceneWalkSpeed, true);
         if (_seraWalker != null) yield return _seraWalker.WalkToMarker(M_BE01c_Kitchen, seraKitchenPoint, MovementBeats.SeraCutsceneWalkSpeed);
         _seraWalker?.Face(Vector2.up);              // 싱크대를 향한다 — 저녁을 준비한다
         yield return WaitBeat();
@@ -520,6 +524,8 @@ public class BadEndingDirector : MonoBehaviour
     {
         // 루도 일어나서 방으로 향한다.
         yield return new WaitForSecondsRealtime(0.4f);
+        // 우편함 20: 소파 위를 가로질러 일어나지 않게 소파 앞으로 먼저 내려선다(표식이 있을 때).
+        if (MoveMarker.Find(M_BE01d_SofaFront) != null) yield return WalkLu(MoveMarker.Pos(M_BE01d_SofaFront, LuPosition), true);
         yield return WalkLu(MoveMarker.Pos(M_BE01d_Sofa, luLeaveSofaPoint), MoveMarker.VerticalFirst(M_BE01d_Sofa));
         yield return FadeOut();
 
@@ -919,6 +925,7 @@ public class BadEndingDirector : MonoBehaviour
     public const string M_BE01c_Kitchen = "동선_BE01c_세라_부엌";
     public const string M_BE01d_Sofa    = "동선_BE01d_루_소파떠남";
     public const string M_BE01d_Bed     = "동선_BE01d_루_침대떠남";
+    public const string M_BE01d_SofaFront = "동선_BE01d_루_소파앞";
 
     /// <summary>
     /// 방 안 지점이면 그 방에 들어가 경계로 카메라를 묶고, 방 밖이면 지금 방에서 나간다.

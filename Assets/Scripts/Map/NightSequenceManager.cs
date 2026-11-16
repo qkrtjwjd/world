@@ -232,6 +232,7 @@ public class NightSequenceManager : MonoBehaviour
 
         TransitionManager.Instance?.DoTransition(() =>
         {
+            RestoreBedCollisions();
             RestoreSeraState();
             if (nightLightingRoot != null) nightLightingRoot.SetActive(false);
             if (dayLightingRoot   != null) dayLightingRoot.SetActive(true);
@@ -275,7 +276,16 @@ public class NightSequenceManager : MonoBehaviour
         _owlCallLoop = StartCoroutine(OwlCallLoop());
 
         _windowReached = false;
-        yield return new WaitUntil(() => _windowReached);
+        // 우편함 20(#3): D-S#01 「부엉이 쪽으로 한 걸음 내딛는 순간」 — 루가 창문 표식 쪽으로 S01_창문쪽_걸음_거리(0.5) 이상
+        //   다가간 프레임에 S#02(발소리 · 조작 회수)를 시작한다. 창문 트리거에 닿는 것(OnWindowReached)은 예비로 남긴다.
+        var winMarker = MoveMarker.Find(M_LuWindow);
+        var luT = lu != null ? lu.transform : null;
+        float stepIn = MoveValues.Get("S01_창문쪽_걸음_거리", 0.5f);
+        float startDist = (winMarker != null && luT != null) ? Vector2.Distance(luT.position, winMarker.transform.position) : 0f;
+        yield return new WaitUntil(() =>
+            _windowReached ||
+            (winMarker != null && luT != null && startDist - Vector2.Distance(luT.position, winMarker.transform.position) >= stepIn));
+        Dbg.Log($"[NightSequenceManager] S#01 → S#02 시작 — {(_windowReached ? "창문 트리거" : $"창문 쪽으로 {stepIn} 다가감")} · 루 {(luT != null ? (Vector2)luT.position : Vector2.zero)}");
 
         if (_owlCallLoop != null)
         {
@@ -474,6 +484,28 @@ public class NightSequenceManager : MonoBehaviour
         if (anim != null) anim.SetBool("isRun", true);
         PixelSnap.Begin(lu.transform);
 
+        // 우편함 20(#4): 값 S02_루_침대로_속도 가 있으면 끌려가는 시간 곡선 대신 걷기 그림으로 일정한 속도로 걷는다(중간에 멈추지 않는다).
+        float bedSpeed = MoveValues.Get("S02_루_침대로_속도", 0f);
+        if (bedSpeed > 0f)
+        {
+            IgnoreBedCollisions(lu.GetComponent<Collider2D>(), target);
+            while (!path.Done)
+            {
+                Vector2 q2 = path.Step(bedSpeed * Time.deltaTime);
+                Vector3 p2 = new Vector3(q2.x, q2.y, start.z);
+                if (rb != null) rb.position = p2;
+                lu.transform.position = p2;
+                if (path.LegChanged) FaceLuAxis(lu.transform, anim, path.Direction);
+                if (path.Done) break;
+                yield return null;
+            }
+            PixelSnap.End(lu.transform);
+            if (rb != null) { rb.position = target; rb.linearVelocity = Vector2.zero; }
+            lu.transform.position = target;
+            if (anim != null) { anim.SetBool("isRun", false); anim.SetInteger("dir", 0); }
+            yield break;
+        }
+
         float t = 0f;
         float duration = Mathf.Max(0.01f, MoveValues.Get("S02_루_침대로_초", returnToBedDuration));
         Vector2 lastDir = path.Direction;
@@ -532,6 +564,30 @@ public class NightSequenceManager : MonoBehaviour
     public const string M_Window      = "동선_S02_세라_창가";
     public const string M_HallExit    = "동선_S02_세라_복도끝";
     public const string M_LuBed       = "동선_S02_루_침대";
+    public const string M_LuWindow    = "동선_S01_루_창문";
+
+    // 우편함 20: 침대 칸 위(단단한 침대 콜라이더 안)에 서면 물리가 루를 밀어낸다 — 밤 동안만 그 자리와 겹치는 단단한 콜라이더와의 충돌을 끈다.
+    readonly System.Collections.Generic.List<Collider2D> _bedIgnored = new System.Collections.Generic.List<Collider2D>();
+    Collider2D _bedLuCol;
+
+    void IgnoreBedCollisions(Collider2D luCol, Vector2 at)
+    {
+        if (luCol == null) return;
+        _bedLuCol = luCol;
+        foreach (var c in Physics2D.OverlapPointAll(at))
+        {
+            if (c == null || c.isTrigger || c == luCol || c.attachedRigidbody == luCol.attachedRigidbody) continue;
+            Physics2D.IgnoreCollision(luCol, c, true);
+            _bedIgnored.Add(c);
+        }
+        if (_bedIgnored.Count > 0) Dbg.Log($"[NightSequenceManager] S#02 침대 칸 — {string.Join(", ", _bedIgnored.ConvertAll(c => c.name))} 와의 충돌을 아침까지 끈다");
+    }
+
+    void RestoreBedCollisions()
+    {
+        foreach (var c in _bedIgnored) if (c != null && _bedLuCol != null) Physics2D.IgnoreCollision(_bedLuCol, c, false);
+        _bedIgnored.Clear();
+    }
 
     /// <summary>루가 가로 · 세로 한 방향을 보게 한다(0=아래 1=옆 2=위 · 옆은 부호만 — 양수가 왼쪽).</summary>
     static void FaceLuAxis(Transform lu, Animator anim, Vector2 d)

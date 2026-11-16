@@ -513,7 +513,10 @@ public class KitchenTriggerCutscene : MonoBehaviour
         StartCoroutine(BlendWash(wash, s4gOverlightAlpha, s4gOverlightSeconds));
 
         // 물소리가 멈추고 한 박자 뒤, 세라가 천천히 뒤돌아본다(D 문단 241).
-        yield return _wait05s;
+        // 우편함 20(#37): 한 프레임에 돌지 않고 등 → 옆(루가 있는 쪽) → 루 쪽 순서로 돈다. 있는 방향 그림만 쓴다.
+        yield return new WaitForSeconds(MoveValues.Get("S04G_세라_뒤돌기_첫멈춤_초", 0.5f));
+        SeraTurnSideTowardLu();
+        yield return new WaitForSeconds(MoveValues.Get("S04G_세라_옆_초", 0.3f));
         SeraFaceMark("lu");
         yield return _wait05s;
 
@@ -777,6 +780,29 @@ public class KitchenTriggerCutscene : MonoBehaviour
         return new Vector2(x, windowPt.y);
     }
 
+    // ── 우편함 20 — 부엌 ↔ 거실 창가 통로. 싱크대 줄(y 1.65)은 책장 · 싱크대 아래 끝에, 창가로 내려가는 세로 줄은 소파에 걸린다.
+    //   통로 위(1.70, 1.40) · 아래(1.70, −2.26) 표식을 거쳐 돈다. 표식이 없으면 예전 길(가구 둘레 자동)로 간다.
+    public const string M_LivingTop    = "동선_S04_세라_거실통로_위";
+    public const string M_LivingBottom = "동선_S04_세라_거실통로_아래";
+
+    IEnumerator SeraViaLivingCorridor(SeraStageWalker w, bool towardKitchen)
+    {
+        var top = MoveMarker.Find(M_LivingTop); var bottom = MoveMarker.Find(M_LivingBottom);
+        if (top == null || bottom == null) yield break;
+        Vector2 t = top.transform.position, b = bottom.transform.position;
+        bool inLiving = w.Position.x > t.x - 0.3f;
+        if (towardKitchen && inLiving)
+        {
+            yield return w.WalkTo(b, SeraSpeed, MoveMarker.VerticalFirst(M_LivingBottom));
+            yield return w.WalkTo(t, SeraSpeed, true);
+        }
+        else if (!towardKitchen && !inLiving)
+        {
+            yield return w.WalkTo(t, SeraSpeed, true);   // 싱크대 앞에서 먼저 통로 줄(y 1.40)로 내려선다
+            yield return w.WalkTo(b, SeraSpeed, true);
+        }
+    }
+
     // ── 우편함 18 — S#04 동선 표식 이름 · 세라 걸음 값(동선표.md) ──
     public const string M_FrontDoor = "동선_S04_세라_현관";
     public const string M_Sink      = "동선_S04_세라_싱크대";
@@ -831,11 +857,13 @@ public class KitchenTriggerCutscene : MonoBehaviour
                 w.Face(Vector2.down);
                 break;
             case "sink":
+                yield return SeraViaLivingCorridor(w, towardKitchen: true);
                 yield return SeraPassLu(w, sinkPt);
                 yield return w.WalkAround(sinkPt, SeraAvoidRect(), SeraSpeed);
                 w.Face(Vector2.up);
                 break;
             case "window":
+                yield return SeraViaLivingCorridor(w, towardKitchen: false);
                 yield return SeraPassLu(w, SeraWindowSpot(LuPosition()));
                 yield return w.WalkAround(SeraWindowSpot(LuPosition()), SeraAvoidRect(), SeraSpeed);
                 // 거실 창문은 아래 벽(y −2.83)이다 — 창 너머 꽃을 보려면 아래를 본다(D S#04G). 2026-11-01: 예전 up 은 창이 위 벽이던 시절 값이라 창을 등졌다.
@@ -852,6 +880,16 @@ public class KitchenTriggerCutscene : MonoBehaviour
                 Debug.LogWarning($"[KitchenTriggerCutscene] sera_walk: 모르는 자리 '{mark}' — door·sink·window·table·lu 중 하나");
                 break;
         }
+    }
+
+    /// <summary>우편함 20 — 루가 있는 쪽 옆(왼쪽 · 오른쪽)을 본다. 루가 세라 바로 아래 · 위(가로 차 0.05 안)면 오른쪽.</summary>
+    void SeraTurnSideTowardLu()
+    {
+        var w = SeraWalker;
+        if (w == null) return;
+        float dx = LuPosition().x - w.Position.x;
+        w.Face(dx < -0.05f ? Vector2.left : Vector2.right);
+        Dbg.Log($"[KitchenTriggerCutscene] S#04G 세라 뒤돌기 — 옆({(dx < -0.05f ? "왼쪽" : "오른쪽")})");
     }
 
     /// <summary>세라를 제자리에서 돌려 세운다. lu=루 쪽 · up · down · left · right.</summary>
