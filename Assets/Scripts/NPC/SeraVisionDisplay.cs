@@ -26,7 +26,7 @@ using UnityEngine;
 public class SeraVisionDisplay : MonoBehaviour
 {
     [Header("모양")]
-    [Tooltip("부채꼴을 몇 조각으로 나눌지. 엄폐물 경계가 이 해상도로 잘린다.")]
+    [Tooltip("부채꼴을 몇 조각으로 나눌지. 건물 · 담 경계가 이 해상도로 잘린다.")]
     [Range(8, 64)] public int segments = 28;
 
     // ⚠ 세로를 눌러 타원으로 그리거나 원점을 발치로 내리고 싶어지지만, 둘 다 넣지 않는다.
@@ -181,7 +181,7 @@ public class SeraVisionDisplay : MonoBehaviour
             float a = -half + step * i;
             Vector2 dir = Rotate(facing, a);
 
-            // 판정과 같은 규칙으로 자른다 — 엄폐물에 가리면 거기서 끝난다 (F-6).
+            // 판정과 같은 규칙으로 자른다 — 건물 · 담에 가리면 거기서 끝난다 (F-6).
             float r = distance;
             if (_vision.obstacleMask.value != 0)
             {

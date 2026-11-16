@@ -40,7 +40,7 @@ public class WindowTrigger : MonoBehaviour
         IsArmed = false;
     }
 
-    /// <summary>컷신이 기다리기를 그만둘 때(시간 초과로 자동 진행).</summary>
+    /// <summary>컷신이 기다리기를 그만둘 때. S#04F 시간 초과 자동 진행은 2026-11-02 에 없앴다(창문 조사로만 진행).</summary>
     public void Disarm() => IsArmed = false;
 
     void OnTriggerEnter2D(Collider2D other)

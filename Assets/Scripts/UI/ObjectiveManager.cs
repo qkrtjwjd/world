@@ -61,6 +61,22 @@ public class ObjectiveManager : MonoBehaviour
         _hudSuppressCount = 0;
         _dialogueRunning  = false;
         HudCanvas.SetSuppressed(false);
+
+        // 타이틀에는 목표가 없다. 그만두기로 돌아오면 HUD 가 남아 상자가 그대로 보였다(2026-11-06).
+        if (scene.name == SceneNames.Title) ResetCutscene();
+    }
+
+    bool _coveredByPanel;
+
+    /// <summary>저장 · 불러오기 패널이 떠 있는 동안 목표 상자를 가린다. 닫으면 내용이 있을 때 되돌린다.</summary>
+    public void SetCoveredByPanel(bool covered)
+    {
+        if (_coveredByPanel == covered) return;
+        _coveredByPanel = covered;
+        if (hudPanel == null) return;
+        if (covered) hudPanel.SetActive(false);
+        else if (!string.IsNullOrEmpty(_currentBody) && _hudSuppressCount == 0
+                 && (objectivePanel == null || !objectivePanel.activeSelf)) hudPanel.SetActive(true);
     }
 
     void OnDestroy()
@@ -167,7 +183,7 @@ public class ObjectiveManager : MonoBehaviour
         if (objectivePanel != null) objectivePanel.SetActive(false);
         if (hudPanel == null || string.IsNullOrEmpty(_currentBody)) return;
         if (hudText != null) hudText.text = _currentBody;
-        hudPanel.SetActive(true);
+        if (!_coveredByPanel) hudPanel.SetActive(true);
     }
 
     /// <summary>HUD 패널을 숨긴다. 중첩 호출을 카운트하여 모든 suppress가 해제돼야 복원된다.</summary>

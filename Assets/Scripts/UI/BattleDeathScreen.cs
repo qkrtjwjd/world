@@ -38,8 +38,11 @@ public class BattleDeathScreen : MonoBehaviour
     /// <summary>사망 화면이 떠 있는가. 떠 있는 동안 새 조우를 받지 않는다.</summary>
     public static bool IsShowing { get; private set; }
 
+    /// <summary>이번 실행에서 사망 화면이 뜬 횟수. 전투 흐름이 「그 전투에서 졌는가」를 가리는 데 쓴다.</summary>
+    public static int ShowCount { get; private set; }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => IsShowing = false;
+    static void ResetStatics() { IsShowing = false; ShowCount = 0; }
 
     GameObject _card;
     TMP_Text   _line;
@@ -51,6 +54,7 @@ public class BattleDeathScreen : MonoBehaviour
     {
         if (IsShowing) return;
         IsShowing = true;
+        ShowCount++;
         var go = new GameObject("BattleDeathScreen [Auto]");
         DontDestroyOnLoad(go);
         go.AddComponent<BattleDeathScreen>();

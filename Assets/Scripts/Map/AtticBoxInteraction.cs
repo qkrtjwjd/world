@@ -36,6 +36,9 @@ public class AtticBoxInteraction : MonoBehaviour
     [Tooltip("상자를 여는 순간부터 깔리는 아주 낮은 지속음 (AudioManager 등록 이름, 루프). 비우면 무음.\n" +
              "D 문단 333 에서 시작해 S#10 동안 유지(346), S#11 라디오에서 끊는다(362).")]
     public string droneLoopName = "";
+    [Tooltip("열린 상자 오버레이 컷(house_overlay_attic_box)을 띄워 두는 시간(초). 컷신 중 오버레이라 스크립트가 닫는다(F-3-9 문단 310).\n" +
+             "2026-11-02: 옛 0.8초는 House_Attic_Box 에 대사가 없어 곧바로 닫혀, 직접 플레이에서 열쇠 컷이 먼저 뜬 것처럼 보였다. 정본에 시간 값은 없다 — 임시값.")]
+    public float boxOverlaySeconds = 2.5f;
 
     // 2026-09-27: House_Attic_Box 의 camera_closeup "상자" 를 걷어냈다(6배로 파고들었다). 같은 날 대신 넣은
     //   카메라 부감도 줌 폐기(E-64 · F-3-9)로 걷어냈다. 개정 D 문단 348: 방 전경 고정 + 열린 상자 오버레이 컷.
@@ -50,6 +53,8 @@ public class AtticBoxInteraction : MonoBehaviour
     [Tooltip("⛔ 폐기됨(2026-10-01) — 오버레이 공용 시스템(OverlayCut · house_overlay_front_door_key)으로 옮겼다. 「주머니를 더듬는 손」 컷은 E-64 에서 내렸다. 직렬화 값 때문에 필드만 남긴다.")]
     public UnityEngine.UI.Image coatPocketCloseupImage;
     public AudioClip sfxClothRustle;
+    [Tooltip("상자 오버레이가 닫힌 뒤 열쇠 오버레이까지의 사이(초) — 루가 코트 주머니를 뒤지는 것은 맵 스프라이트 동작이다(D S#10 [CAM]). 임시값.")]
+    public float pocketRummageSeconds = 0.6f;
 
     // ── S#11 ─────────────────────────────────────────────────────────────
     [Header("S#11 — 라디오")]
@@ -106,6 +111,7 @@ public class AtticBoxInteraction : MonoBehaviour
     IEnumerator BoxRoutine()
     {
         var ctrl = YarnDialogue.LockPlayer();
+        RoomMaskController.BeginEvent();   // S#10 — 이벤트 동안 그 방 밖을 가린다(RoomMaskController)
 
         yield return StartCoroutine(RunS9_Box());
         yield return StartCoroutine(RunS10_CoatPocket());
@@ -115,6 +121,7 @@ public class AtticBoxInteraction : MonoBehaviour
         // 다락방 진입 목표 「상자를 살펴보세요.」(AtticDoorCutscene)를 내린다. 예전엔 뒤이은 목표가 덮어써 가렸다.
         ObjectiveManager.Instance?.HideObjective();
 
+        RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
     }
 
@@ -130,8 +137,9 @@ public class AtticBoxInteraction : MonoBehaviour
             AudioManager.Instance?.PlayLoop(droneLoopName);
 
         // 열린 상자 오버레이 컷(개정 D 문단 348 · F-3-9). 카메라로 대신하지 않는다(E-64 줌 폐기).
+        // 그림이 없으면 에디터 · 개발 빌드에서 자리 표시 틀(코드 ID)이 뜬다(OverlayCut).
         OverlayCut.Instance.Show(OverlayIds.HouseAtticBox);
-        yield return new WaitForSeconds(0.8f);
+        yield return new WaitForSeconds(Mathf.Max(0f, boxOverlaySeconds));
 
         if (!string.IsNullOrEmpty(yarnNode_S9_Box))
             yield return YarnDialogue.PlayIfExists(yarnNode_S9_Box, false);
@@ -145,6 +153,9 @@ public class AtticBoxInteraction : MonoBehaviour
     IEnumerator RunS10_CoatPocket()
     {
         AudioManager.Instance?.Play(sfxClothRustle);
+
+        // 주머니를 뒤지는 동안은 맵 화면이다(D S#10 [CAM]) — 상자 컷과 열쇠 컷이 맞붙어 한 장처럼 보이지 않게 사이를 둔다.
+        yield return new WaitForSeconds(Mathf.Max(0f, pocketRummageSeconds));
 
         // 꺼낸 현관문 열쇠 오버레이 컷(F-3-9). 주머니를 더듬는 손은 E-64 에서 내렸다.
         OverlayCut.Instance.Show(OverlayIds.HouseFrontDoorKey);

@@ -12,8 +12,9 @@ public class CrackEventManager : MonoBehaviour
     // C 의 범위값(3~5)을 데모에서 굴리지 않는다 — 상한 32 안에 들어가야 하고,
     // 31 돌파가 균열 굴복 한 방으로 확정돼 있어(C-2-4) 값이 흔들리면 안 된다.
     const float CorruptionOnSubmit = +2f;
-    // ⚠ 저항 값은 고정값 목록에 없다. 종전 동작(-1~-2 난수)을 그대로 둔다.
-    //   확정되면 여기 상수로 올린다.
+    // 저항은 「유지」다(C-7-1 「유지 또는 -1~2」 중). 데모 고정값 목록에 저항이 없고 범위값은 데모에서 굴리지 않으며
+    //   (C-2-2 ※ · F-2-6 ※), 데모 최소 계산 15(C-2-4)도 저항 감소를 넣지 않는다. 2026-11-06: 전에는 -1~-2 난수라 16.278 같은 소수가 됐다.
+    const float CorruptionOnResist = 0f;
 
     [Header("1급 균열 사운드")]
     [SerializeField] private AudioClip seraVoiceClip;
@@ -77,7 +78,8 @@ public class CrackEventManager : MonoBehaviour
 
         // 4. 2~3초 연출 대기
         float lockDuration = Random.Range(2f, 3f);
-        yield return new WaitForSeconds(lockDuration);
+        // 턴제는 timeScale 0 이다. 일반 대기면 전투가 끝날 때까지 멈춘다(2026-11-06 배치 실측).
+        yield return new WaitForSecondsRealtime(lockDuration);
 
         // 5. 굴복/저항 UI 표시
         if (crackChoiceUIPrefab != null)
@@ -131,9 +133,9 @@ public class CrackEventManager : MonoBehaviour
 
     void OnResist()
     {
-        float delta = -Random.Range(1f, 2f);
+        const float delta = CorruptionOnResist;
         GameStateManager.Instance?.AddDollification(delta);
-        Dbg.Log($"[CrackEvent] 저항 — 인형화 {delta:F1}");
+        Dbg.Log($"[CrackEvent] 저항 — 인형화 유지");
         _choiceResolved = true;
     }
 }

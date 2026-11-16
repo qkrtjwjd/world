@@ -106,7 +106,17 @@ public class InspectableObject : MonoBehaviour
     void OnDisable() => InspectableObjectManager.Unregister(this);
 
     /// <summary>지금 조사를 받는가 — 세라 외출 전 잠금 · 다른 조사 진행 중.</summary>
-    public bool CanInspect => !_running && (!requireSeraOut || GameState.isSeraOut);
+    public bool CanInspect => !_running && (!requireSeraOut || GameState.isSeraOut || IsAwaited);
+
+    /// <summary>컷신이 이 물건의 조사를 기다리는 중인가(<see cref="InspectWait"/>). 세라 외출 전 잠금보다 앞선다 — S#04H 루의 방 창문.</summary>
+    bool IsAwaited
+    {
+        get
+        {
+            var w = GetComponent<InspectWait>();
+            return w != null && w.IsArmed;
+        }
+    }
 
     /// <summary>조사한다. 판정은 이 시점에 1회이며 조사 중 재판정하지 않는다 (F-8-2).</summary>
     public void Inspect()

@@ -110,6 +110,19 @@ public class InteractionTrigger : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 조사 물건(<see cref="InspectableObject"/>)과 같은 오브젝트에 붙은, 아무 동작도 없는 트리거인가 —
+    /// 이벤트(씬에 건 것 · 코드가 건 것) · 대사 · 아이템 · 수치가 하나도 없다.
+    /// 2026-11-01 (2): 냉장고 · 부엌 마시멜로에 이런 트리거가 남아 있어, 루가 가구에 닿으면 「진행 대상」으로 잡혀
+    /// 조사(가져간다 선택지)를 막고 E 에 아무 반응이 없었다(배치 실측). <see cref="InteractionManager"/> 가 대상에서 뺀다.
+    /// </summary>
+    /// <remarks>코드가 onInteract.AddListener 로 건 동작은 UnityEvent 가 세어 주지 않는다(TeleportInteraction 등).
+    /// 그래서 「이 오브젝트의 스크립트가 이것과 InspectableObject 둘뿐」일 때만 빈 것으로 본다.</remarks>
+    public bool IsEmptyOnInspectable =>
+        onInteract.GetPersistentEventCount() == 0 && string.IsNullOrEmpty(yarnNode)
+        && pickupPrefab == null && mentalCost == 0f && corruptionChange == 0f
+        && GetComponent<InspectableObject>() != null && GetComponents<MonoBehaviour>().Length == 2;
+
     public void Interact()
     {
         if (!_canInteract) return;

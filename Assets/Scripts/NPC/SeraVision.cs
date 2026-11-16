@@ -71,7 +71,8 @@ public class SeraVision : MonoBehaviour
     public float detectionTime = 2f;
 
     [Header("차단")]
-    [Tooltip("시야를 막는 엄폐물 레이어 (수레·화분·간판). 세 상태 모두에 적용된다.")]
+    [Tooltip("시야를 막는 레이어 — 건물 · 담(Wall). 세 상태 모두에 적용된다.\n" +
+             "2026-11-09 엄폐물(수레 · 화분 · 간판) 폐기 — 숨는 자리는 건물 · 담 모서리가 맡는다(마을 평면도 v1.1 10-1 · C-14-3-7 숨기 조작 없음).")]
     public LayerMask obstacleMask;
 
     [Header("방향")]
@@ -222,7 +223,7 @@ public class SeraVision : MonoBehaviour
         Vector2 dir = distance > 0.0001f ? toPlayer / distance : facing;
         if (Vector2.Angle(facing, dir) > CurrentAngle * 0.5f) return false;
 
-        // 엄폐물에 가리면 보이지 않는다. 세 상태 모두에 적용한다 (F-6).
+        // 건물 · 담에 가리면 보이지 않는다. 세 상태 모두에 적용한다 (F-6 · 엄폐물은 2026-11-09 폐기).
         if (obstacleMask.value != 0)
         {
             var hit = Physics2D.Raycast(transform.position, dir, distance, obstacleMask);

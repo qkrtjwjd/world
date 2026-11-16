@@ -1,11 +1,49 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class MainMenu : MonoBehaviour
 {
     [Header("불러오기 슬롯 패널 (Inspector 연결)")]
     [Tooltip("SaveSlotUI 컴포넌트가 붙은 슬롯들이 들어 있는 패널. 연결하면 불러오기 클릭 시 이 패널을 표시합니다.")]
     public GameObject loadPanel;
+
+    void Start() => AddContinueButton();
+
+    /// <summary>
+    /// 중단 저장이 있으면 타이틀에 「이어하기」를 띄운다(F-5-5 「불러오기 — 타이틀의 이어하기」 · 표시 = 위치 · 플레이 시간).
+    /// 슬롯 3개와 섞지 않는다. 씬의 불러오기 버튼은 슬롯 패널을 곧장 켜서 <see cref="OnClickLoad"/> 를 지나지 않는다 —
+    /// 2026-11-06: 그래서 중단 저장을 불러올 길이 없었다. 불러오기 버튼을 복제해 바로 위에 놓는다.
+    /// </summary>
+    void AddContinueButton()
+    {
+        var sm = SaveManager.Instance;
+        if (sm == null || !sm.HasSuspendSave) return;
+
+        Button load = null;
+        foreach (var b in FindObjectsByType<Button>(FindObjectsInactive.Exclude))
+            if (b.name == "LoadButton" && b.GetComponent<SaveSlotUI>() == null) { load = b; break; }
+        if (load == null) { Debug.LogWarning("[MainMenu] 불러오기 버튼을 찾지 못해 이어하기를 띄우지 못했습니다."); return; }
+
+        var cont = Instantiate(load, load.transform.parent);
+        cont.name = "ContinueButton";
+        cont.onClick = new Button.ButtonClickedEvent();   // 복제된 패널 열기 호출을 버린다
+        cont.onClick.AddListener(() => SaveManager.Instance?.LoadSuspend());
+
+        var rt = (RectTransform)cont.transform;
+        rt.anchoredPosition += Vector2.up * (rt.rect.height + 16f);
+
+        var label = cont.GetComponentInChildren<TMP_Text>(true);
+        SaveData data = sm.GetSuspendData();
+        if (label != null && data != null)
+        {
+            int total = (int)data.playTime;
+            string time = total >= 3600 ? $"{total / 3600}시간 {total % 3600 / 60}분" : $"{total / 60}분";
+            label.fontSize = Mathf.Min(label.fontSize, 18f);   // 두 줄이 버튼 높이 43 안에 들어가야 한다
+            label.text = $"이어하기\n<size=60%>{data.sceneName} · {time}</size>";
+        }
+    }
 
     public void OnClickStart()
     {

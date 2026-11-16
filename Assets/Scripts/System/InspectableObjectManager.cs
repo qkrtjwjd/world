@@ -126,18 +126,27 @@ public class InspectableObjectManager : MonoBehaviour
             RefreshClosest();
         }
 
-        if (_closest == null || _cooldown > 0f) return;
+        KeyCode key = SettingsManager.Instance?.keyInteract ?? KeyCode.E;
+        bool pressed = KeyInput.GetKeyDown(key);
+
+        // 2026-11-01: 「첫 누름에 반응하지 않았다」(사용자 직접 플레이 · 밑서랍 3 · 다락방 상자 · 마당 각설탕)의 원인을 남긴다.
+        //   배치 실측에서는 판정 범위 · 트리거 등록이 멈춘 뒤 1초 내내 유지돼 재현되지 않았다. 에디터 · 개발 빌드에서만 찍힌다.
+        if (_closest == null || _cooldown > 0f)
+        {
+            if (pressed && InteractionManager.InstanceIfExists?.HasActiveTarget != true)
+                Dbg.Log($"[조사] {key} 무시 — {(_cooldown > 0f ? $"쿨타임 {_cooldown:F2}초" : "범위 안 대상 없음 · " + NearestInfo())}");
+            return;
+        }
 
         // 대화 중에는 받지 않는다. 조사 결과가 다른 대사를 덮어쓰지 않게.
-        if (YarnDialogue.IsRunning) return;
-        if (PlayerInputLock.Instance != null && PlayerInputLock.Instance.IsLocked) return;
+        if (YarnDialogue.IsRunning) { if (pressed) Dbg.Log($"[조사] {key} 무시 — 대화 진행 중 ({_closest.name})"); return; }
+        if (PlayerInputLock.Instance != null && PlayerInputLock.Instance.IsLocked) { if (pressed) Dbg.Log($"[조사] {key} 무시 — 조작 잠김 ({_closest.name})"); return; }
 
         // 진행 오브젝트(문·상자 등)가 사정거리에 있으면 그쪽이 우선이다. 조사 오브젝트에는
         // 표시가 없으므로 플레이어가 노린 것은 표시가 뜬 쪽이다.
         if (InteractionManager.InstanceIfExists?.HasActiveTarget == true) return;
 
-        KeyCode key = SettingsManager.Instance?.keyInteract ?? KeyCode.E;
-        if (!Input.GetKeyDown(key)) return;
+        if (!pressed) return;
 
         _closest.Inspect();
         _cooldown = 0.5f;
@@ -160,10 +169,24 @@ public class InspectableObjectManager : MonoBehaviour
             if (o == null || !o.isActiveAndEnabled || !o.IsRadioTarget) continue;
             float d = Vector2.Distance(o.transform.position, from);
             if (d > o.Range || d >= bestD) continue;
+            if (!SameArea(o, from)) continue;
             bestD = d;
             best = o;
         }
         return best;
+    }
+
+    /// <summary>진단용 — 범위 밖이라도 가장 가까운 조사 물건과 그 거리 · 범위 · 조사 가능 여부.</summary>
+    string NearestInfo()
+    {
+        InspectableObject best = null; float bd = float.MaxValue;
+        foreach (var o in _objects)
+        {
+            if (o == null || !o.isActiveAndEnabled) continue;
+            float d = Vector2.Distance(o.transform.position, _playerTransform.position);
+            if (d < bd) { bd = d; best = o; }
+        }
+        return best == null ? "물건 없음" : $"가장 가까운 {best.name} 거리 {bd:F2} / 범위 {best.Range:F2} · 조사 가능 {best.CanInspect}";
     }
 
     private void TryFindPlayer()
@@ -190,8 +213,22 @@ public class InspectableObjectManager : MonoBehaviour
             if (!o.isActiveAndEnabled || !o.CanInspect) continue;   // 세라 외출 전 잠금 · 조사 진행 중
             float d = Vector2.Distance(o.transform.position, _playerTransform.position);
             if (d > o.Range || d >= best) continue;
+            if (!SameArea(o, _playerTransform.position)) continue;
             best = d;
             _closest = o;
         }
+    }
+
+    /// <summary>
+    /// 물건과 루가 벽 너머 다른 구역이면 false. 2026-11-01 (2) 직접 플레이 — 복도 아래쪽에서 부엌 냉장고가 거리 0.90 / 범위 1.00 으로
+    /// 잡혀 「가져간다」 선택지까지 떴다(책장도 같다 · 배치 실측). 구역은 <see cref="RoomMaskController.AreaAt"/> — 방 경계 · 이벤트 구역.
+    /// 어느 한쪽이라도 구역이 없으면(마당 · 구역 밖) 거리만 본다.
+    /// </summary>
+    static bool SameArea(InspectableObject o, Vector2 lu)
+    {
+        string a = RoomMaskController.AreaAt(o.transform.position);
+        if (a == null) return true;
+        string b = RoomMaskController.AreaAt(lu);
+        return b == null || a == b;
     }
 }

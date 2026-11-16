@@ -75,6 +75,7 @@ public class AtticRadioCutscene : MonoBehaviour
     IEnumerator PlayCutscene(System.Action wearCoat)
     {
         var ctrl = YarnDialogue.LockPlayer();
+        RoomMaskController.BeginEvent();   // S#11 — 이벤트 동안 그 방 밖을 가린다(RoomMaskController)
 
         // 다이얼이 저 혼자 떨린다 — 루는 버튼을 누르지 않았다.
         AudioManager.Instance?.Play(sfxRadioButton);
@@ -125,6 +126,7 @@ public class AtticRadioCutscene : MonoBehaviour
 
         // 목표는 시퀀스 전체가 끝난 뒤 AtticBoxInteraction 이 한 번만 띄운다.
 
+        RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
     }
 

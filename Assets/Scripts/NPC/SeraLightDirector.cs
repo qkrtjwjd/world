@@ -81,6 +81,13 @@ public class SeraLightDirector : MonoBehaviour
     [Tooltip("감정 ID 별 빛. 등록된 5종을 전부 채운다 — 빠진 ID 가 들어오면 경고만 남기고 무시한다.")]
     public SeraLightMood[] moods;
 
+    [Tooltip("낮에 쓸 감정별 빛. 비어 있거나 ID 가 없으면 위 목록을 쓴다.\n" +
+             "낮 전역광 1 위에서는 밤 값이 보이지 않아 따로 둔다(집). 마을은 비워 둔다.")]
+    public SeraLightMood[] dayMoods;
+
+    [Tooltip("켜져 있으면 낮으로 본다. 집은 낮 전역광(NightSequenceManager.dayLightingRoot 와 같은 것). 비우면 항상 위 목록.")]
+    public GameObject dayLightingRoot;
+
     [Header("시선")]
     [Tooltip("세라가 보는 방향으로 빛을 돌린다.")]
     public bool followFacing = true;
@@ -127,6 +134,10 @@ public class SeraLightDirector : MonoBehaviour
     bool          _wasYielding;
     SeraVision    _vision;
     Coroutine     _presenceRoutine;
+    string        _emotionId;
+    bool          _wasDay;
+
+    bool IsDay => dayLightingRoot != null && dayLightingRoot.activeInHierarchy;
 
     /// <summary>
     /// Point <see cref="Light2D"/> 는 회전 0 에서 <b>위(+Y)</b> 를 본다.
@@ -143,6 +154,70 @@ public class SeraLightDirector : MonoBehaviour
     /// 따라서 방향 <c>d</c> 를 보게 하려면 Z 각이 <c>atan2(d.y, d.x) − 90°</c> 다.
     /// </summary>
     const float ZeroRotationFacingDegrees = 90f;
+
+    [Header("집 바닥 빛무리")]
+    [Tooltip("집 바닥(Floor)은 3D Lit 메시라 Light2D 를 받지 않는다. 그래서 세라 빛이 바닥에 보이지 않았다. " +
+             "감정별 값(세기 · 반경 · 색)을 그대로 따라가는 빛무리를 바닥 위에 깐다. 값은 세기에 곱하는 배율. 0 이면 없음.")]
+    public float floorGlowGain = 0.55f;
+    SpriteRenderer _glow;
+
+    /// <summary>집에서만 만든다(dayLightingRoot 가 있는 쪽). 마을은 타일이 Light2D 를 받는다.</summary>
+    void CreateFloorGlow()
+    {
+        if (dayLightingRoot == null || floorGlowGain <= 0f) return;
+
+        const int size = 64;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f;
+                float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(a * a * 255f));
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+
+        var go = new GameObject("세라 빛무리 [Auto]");
+        go.transform.SetParent(transform, false);
+        _glow = go.AddComponent<SpriteRenderer>();
+        _glow.sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        _glow.sortingOrder = -35;   // Floor(−40) 바로 위 · 가구(0) 아래
+        Shader unlit = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+        if (unlit != null) _glow.material = new Material(unlit);
+    }
+
+    /// <summary>빛의 지금 값을 빛무리에 옮긴다. Light2D 값을 읽기만 한다(4-2 값 구조 그대로).</summary>
+    void UpdateFloorGlow()
+    {
+        if (_glow == null || targetLight == null) return;
+        // 게임 축소 배율과 무관하게 월드 지름 = 바깥 반경 × 2
+        float d = targetLight.pointLightOuterRadius * 2f;
+        Vector3 parent = _glow.transform.parent != null ? _glow.transform.parent.lossyScale : Vector3.one;
+        _glow.transform.localScale = new Vector3(d / Mathf.Max(Mathf.Abs(parent.x), 0.0001f), d / Mathf.Max(Mathf.Abs(parent.y), 0.0001f), 1f);
+        _glow.transform.rotation = Quaternion.identity;
+        Color c = targetLight.color;
+        c.a = targetLight.enabled ? Mathf.Clamp01(targetLight.intensity * floorGlowGain) : 0f;
+        _glow.color = c;
+    }
+
+    /// <summary>
+    /// 세라 스프라이트에만 채도 보상 머티리얼을 건다(2026-11-07 사용자 결정 · 수동작업 4-2).
+    /// 색 보정 자체는 건드리지 않으므로 루 · 쿠루 · 배경은 그대로다. 집 · 마을 세라 모두 이 컴포넌트가 있다.
+    /// </summary>
+    void ApplySeraMaterial()
+    {
+        var mat = Resources.Load<Material>("Materials/SeraSpriteLit");
+        if (mat == null)
+        {
+            Debug.LogWarning($"[{nameof(SeraLightDirector)}] Resources/Materials/SeraSpriteLit 가 없습니다.");
+            return;
+        }
+        if (facingSource == null) return;
+        foreach (var sr in facingSource.GetComponentsInChildren<SpriteRenderer>(true))
+            sr.sharedMaterial = mat;
+    }
 
     void Awake()
     {
@@ -166,6 +241,9 @@ public class SeraLightDirector : MonoBehaviour
         if (facingSource != null)
             _vision = facingSource.GetComponentInChildren<SeraVision>();
 
+        ApplySeraMaterial();
+        CreateFloorGlow();
+
         // 출발점은 씬에 박혀 있는 현재 값이다. 프리셋이 비어 있어도 화면이 갑자기 바뀌지 않는다.
         _live = Capture();
         _from = _live;
@@ -175,6 +253,7 @@ public class SeraLightDirector : MonoBehaviour
     void OnEnable()
     {
         DialogueEvents.OnPortraitEmotion += HandlePortraitEmotion;
+        _wasDay = IsDay;
 
         // 씬 진입 기분. 목록에 없으면 Apply 쪽이 경고를 남기고 현재 값을 유지한다.
         if (!string.IsNullOrWhiteSpace(defaultEmotionId))
@@ -188,6 +267,7 @@ public class SeraLightDirector : MonoBehaviour
 
     void LateUpdate()
     {
+        UpdateFloorGlow();
         if (targetLight == null) return;
 
         // 배드 엔딩 중에는 아무것도 쓰지 않는다. 그쪽이 같은 조명의 밝기와 회전을 몰고 있다.
@@ -211,6 +291,14 @@ public class SeraLightDirector : MonoBehaviour
         if (anchor != null) transform.position = anchor.position;
 
         if (followFacing) FaceTowardCurrent();
+
+        // 낮 · 밤이 바뀌면(S#03 암전 속) 같은 감정을 그쪽 값으로 바로 옮긴다.
+        bool day = IsDay;
+        if (day != _wasDay)
+        {
+            _wasDay = day;
+            if (!string.IsNullOrEmpty(_emotionId)) SetMood(_emotionId, instant: true);
+        }
 
         if (_to == null) return;
 
@@ -307,6 +395,70 @@ public class SeraLightDirector : MonoBehaviour
         _presenceRoutine = StartCoroutine(FadePresence(target, duration));
     }
 
+    // ── 세기 펄스 (D-S#04B 「…들어오세요.」 앞 · F-3-8) ─────────────────────
+    //   빛이 새어 나오다 억눌린다 — 기분 축의 세기만 잠깐 올렸다 내린다. 표정 ID · 색 · 반경 · 각도 · presence 는 그대로.
+    //   Light2D 를 직접 쓰지 않는다 — Apply 가 기분 세기 대신 이 값을 한 번만 쓴다(F-3-8 「연출이 라이트 세기를 직접 쓰지 않는다」).
+
+    [Header("세기 펄스 (S#04B · 초안값)")]
+    [Tooltip("가장 밝을 때의 기분 세기. 평상(낮 neutral_cold 0.65)보다 커야 보인다. F-3-8 에 수치 상한은 없다.")]
+    public float pulsePeakIntensity = 1.0f;
+    [Tooltip("평상 → 가장 밝게 걸리는 시간(초).")]
+    public float pulseUpSeconds = 0.4f;
+    [Tooltip("가장 밝게 → 평상으로 돌아오는 시간(초).")]
+    public float pulseDownSeconds = 0.3f;
+
+    float _pulseIntensity = -1f;   // < 0 이면 펄스 없음
+
+    /// <summary>
+    /// 기분 세기를 지금 값 → <paramref name="peak"/> 로 <paramref name="up"/>초, 다시 지금 기분 세기로 <paramref name="down"/>초에 옮긴다.
+    /// 끝나면 펄스 값을 지우고 기분 세기로 돌아간다.
+    /// </summary>
+    public IEnumerator PulseIntensity(float peak, float up, float down)
+    {
+        float start = _live != null ? _live.intensity : 0f;
+        Dbg.Log($"[{nameof(SeraLightDirector)}] 세기 펄스 시작 — {start:0.00} → {peak:0.00} ({up:0.00}초) → 평상 ({down:0.00}초) · 감정 {_emotionId} · presence {presence:0.00}");
+        float t = 0f;
+        while (t < up)
+        {
+            _pulseIntensity = Mathf.Lerp(start, peak, up <= 0f ? 1f : t / up);
+            t += Time.deltaTime;
+            yield return null;
+        }
+        _pulseIntensity = peak;
+        yield return null;
+        t = 0f;
+        while (t < down)
+        {
+            float rest = _live != null ? _live.intensity : start;
+            _pulseIntensity = Mathf.Lerp(peak, rest, down <= 0f ? 1f : t / down);
+            t += Time.deltaTime;
+            yield return null;
+        }
+        _pulseIntensity = -1f;
+        Dbg.Log($"[{nameof(SeraLightDirector)}] 세기 펄스 끝 — 평상 {(_live != null ? _live.intensity : start):0.00}");
+    }
+
+    /// <summary>
+    /// <c>&lt;&lt;sera_light_pulse&gt;&gt;</c> — 표정을 바꾸지 않고 세라의 빛 세기만 올렸다 내린다. 끝날 때까지 대사를 기다린다.
+    /// 인자를 주면 그 값(가장 밝은 세기 · 오르는 초 · 내리는 초)을 쓰고, 없으면 컴포넌트의 초안값을 쓴다.
+    /// </summary>
+    [Yarn.Unity.YarnCommand("sera_light_pulse")]
+    public static IEnumerator PulseFromYarn(float peak = -1f, float up = -1f, float down = -1f)
+    {
+        SeraLightDirector target = null;
+        foreach (var d in FindObjectsByType<SeraLightDirector>(FindObjectsSortMode.None))
+            if (d.characterId == "세라" && d.targetLight != null) { target = d; break; }
+        if (target == null)
+        {
+            Dbg.LogWarning($"[{nameof(SeraLightDirector)}] sera_light_pulse — 켜져 있는 세라 빛이 없습니다.");
+            yield break;
+        }
+        yield return target.StartCoroutine(target.PulseIntensity(
+            peak >= 0f ? peak : target.pulsePeakIntensity,
+            up   >= 0f ? up   : target.pulseUpSeconds,
+            down >= 0f ? down : target.pulseDownSeconds));
+    }
+
     // ── 기분 ─────────────────────────────────────────────────────────────────
 
     void HandlePortraitEmotion(string character, string emotionId)
@@ -349,6 +501,8 @@ public class SeraLightDirector : MonoBehaviour
             return;
         }
 
+        _emotionId = emotionId;
+
         if (_to != null && ReferenceEquals(_to, mood) && _duration > 0f && _elapsed >= _duration)
             return;   // 이미 그 기분에 도착해 있다
 
@@ -362,8 +516,19 @@ public class SeraLightDirector : MonoBehaviour
 
     SeraLightMood Find(string emotionId)
     {
-        if (moods == null || string.IsNullOrWhiteSpace(emotionId)) return null;
-        foreach (var m in moods)
+        if (string.IsNullOrWhiteSpace(emotionId)) return null;
+        if (IsDay)
+        {
+            SeraLightMood dayMood = FindIn(dayMoods, emotionId);
+            if (dayMood != null) return dayMood;
+        }
+        return FindIn(moods, emotionId);
+    }
+
+    static SeraLightMood FindIn(SeraLightMood[] list, string emotionId)
+    {
+        if (list == null) return null;
+        foreach (var m in list)
             if (m != null && m.emotionId == emotionId) return m;
         return null;
     }
@@ -419,7 +584,9 @@ public class SeraLightDirector : MonoBehaviour
         };
 
         // 기분 × 등장 정도. 연출은 presence 만 밀고 세기는 여기서 한 번만 써진다.
-        targetLight.intensity             = _live.intensity * Mathf.Clamp01(presence);
+        //   세기 펄스(PulseIntensity) 중에만 기분 세기 대신 펄스 값을 쓴다 — 표정 · 색 · 반경 · presence 는 그대로.
+        float moodIntensity = _pulseIntensity >= 0f ? _pulseIntensity : _live.intensity;
+        targetLight.intensity             = moodIntensity * Mathf.Clamp01(presence);
         targetLight.color                 = _live.color;
         targetLight.pointLightInnerAngle  = _live.innerAngle;
         targetLight.pointLightOuterAngle  = _live.outerAngle;

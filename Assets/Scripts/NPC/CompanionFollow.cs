@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -87,6 +88,13 @@ public class CompanionFollow : MonoBehaviour
             return;
         }
 
+        // 앞장 중에는 따라오기 대신 앞장 걸음을 걷는다(우편함 17 · BeginLead). 앞장이 아니면 아래는 전과 같다.
+        if (_leading)
+        {
+            LeadStep();
+            return;
+        }
+
         float distToPlayer = Vector2.Distance(transform.position, _player.position);
 
         // 플레이어가 충분히 가까우면 정지 + 경로 기록 초기화
@@ -144,5 +152,288 @@ public class CompanionFollow : MonoBehaviour
         transform.position = position;
         _pathHistory.Clear();
         if (_player != null) _lastRecordedPos = _player.position;
+    }
+
+    // ════════════════════════════════════════
+    //  앞장 (우편함 17 — D-S#17D 「뒤를 돌아 앞장선다」 · S#19D 「루보다 먼저 화면 밖으로」)
+    //  앞장이 아닐 때는 위 따라오기가 전과 똑같이 돈다. 값은 MovementBeats 에 있다.
+    // ════════════════════════════════════════
+    private bool          _leading;
+    private bool          _leadArrived;
+    private List<Vector2> _leadPoints = new List<Vector2>();
+    private int           _leadIndex;
+    private float         _leadSpeed;
+    private float         _leadRejoin;
+    private float         _leadWaitFree;
+
+    /// <summary>앞장 걸음 중이거나, 멈춰서 루를 기다리는 중.</summary>
+    public bool IsLeading   => _leading;
+    /// <summary>앞장 걸음을 마치고 멈춰 있다.</summary>
+    public bool LeadArrived => _leading && _leadArrived;
+
+    /// <summary>
+    /// 경유점을 차례로 걸어간 뒤 멈춰 기다리고, 루가 <paramref name="rejoinDistance"/> 안으로 오면 평소 따라오기로 돌아간다.
+    /// 경유점은 가로 · 세로 한 방향씩 놓는다(D-0 · E-82 — 대각선으로 걷지 않는다).
+    /// </summary>
+    public void BeginLead(List<Vector2> waypoints, float speed, float rejoinDistance)
+    {
+        _leadPoints  = waypoints ?? new List<Vector2>();
+        _leadIndex   = 0;
+        _leadSpeed   = Mathf.Max(0.01f, speed);
+        _leadRejoin  = rejoinDistance;
+        _leadArrived = _leadPoints.Count == 0;
+        _leadWaitFree = 0f;
+        _leading     = true;
+    }
+
+    /// <summary>앞장 걸음을 지금 자리에서 끝내고 기다리기로 넘어간다.</summary>
+    public void HoldLeadHere()
+    {
+        if (!_leading) return;
+        _leadArrived = true;
+        if (_rb != null) _rb.linearVelocity = Vector2.zero;
+        _anim?.SetBool("isRun", false);
+    }
+
+    /// <summary>앞장을 끝내고 평소 따라오기로 돌아간다.</summary>
+    public void EndLead()
+    {
+        _leading     = false;
+        _leadArrived = false;
+        _leadPoints.Clear();
+        _pathHistory.Clear();
+        if (_player != null) _lastRecordedPos = _player.position;
+    }
+
+    void LeadStep()
+    {
+        if (!_leadArrived)
+        {
+            float stepLen = _leadSpeed * Time.fixedDeltaTime;
+            if (_leadIndex < _leadPoints.Count && Vector2.Distance(_rb.position, _leadPoints[_leadIndex]) <= stepLen)
+            {
+                // 꺾이는 자리 — 이 스텝은 경유점에 맞추기만 한다(한 스텝에 두 축을 같이 움직이지 않게 · E-82).
+                _rb.position = _leadPoints[_leadIndex];
+                _rb.linearVelocity = Vector2.zero;
+                _leadIndex++;
+                if (_leadIndex < _leadPoints.Count) return;
+            }
+            if (_leadIndex < _leadPoints.Count)
+            {
+                Vector2 d = (_leadPoints[_leadIndex] - _rb.position).normalized;
+                _rb.linearVelocity = d * _leadSpeed;
+                _anim?.SetBool("isRun", true);
+                FaceLead(d);
+                return;
+            }
+            _leadArrived = true;
+        }
+
+        _rb.linearVelocity = Vector2.zero;
+        _anim?.SetBool("isRun", false);
+        if (Vector2.Distance(transform.position, _player.position) <= _leadRejoin)
+        {
+            Dbg.Log($"[CompanionFollow] 앞장 끝 — 루가 {_leadRejoin:0.##} 안으로 와 따라오기로 돌아간다 · 쿠루 {(Vector2)transform.position}");
+            EndLead();
+            return;
+        }
+        // 안전장치 — 루가 닿지 못하는 자리(화면 밖 숲 너머 등)에서 영영 기다리지 않게 한다. 조작할 수 있는 시간만 센다.
+        bool free = !(PlayerInputLock.Instance != null && PlayerInputLock.Instance.IsLocked) && !YarnDialogue.IsRunning;
+        if (free) _leadWaitFree += Time.fixedDeltaTime;
+        if (_leadWaitFree >= MovementBeats.KuruLeadWaitTimeoutSeconds)
+        {
+            Dbg.Log($"[CompanionFollow] 앞장 끝 — 조작 {MovementBeats.KuruLeadWaitTimeoutSeconds}초 동안 루가 오지 않아 따라오기로 돌아간다 · 쿠루 {(Vector2)transform.position} · 루와 거리 {Vector2.Distance(transform.position, _player.position):0.00}");
+            EndLead();
+        }
+    }
+
+    // 따라오기와 같은 방향 규약(0=아래 1=옆 2=위 · 왼쪽이 + 부호). 따라오기 쪽 코드는 그대로 둔다.
+    void FaceLead(Vector2 d)
+    {
+        Vector3 s = transform.localScale;
+        if (Mathf.Abs(d.x) >= Mathf.Abs(d.y))
+        {
+            if (Mathf.Abs(d.x) > 0.01f)
+            {
+                _anim?.SetInteger("dir", 1);
+                s.x = Mathf.Abs(s.x) * (d.x > 0f ? -1f : 1f);
+            }
+        }
+        else
+        {
+            _anim?.SetInteger("dir", d.y > 0f ? 2 : 0);
+            s.x = Mathf.Abs(s.x);
+        }
+        transform.localScale = s;
+    }
+
+    /// <summary>숲의 진행 방향 — 숲 카메라 앞섬(ForestEntranceDirector.forwardOffset)의 큰 축 한 방향. 없으면 아래.</summary>
+    static Vector2 ForestForwardAxis()
+    {
+        var entrance = FindAnyObjectByType<ForestEntranceDirector>();
+        Vector2 f = entrance != null ? entrance.forwardOffset : Vector2.down;
+        if (f.sqrMagnitude < 0.0001f) return Vector2.down;
+        return Mathf.Abs(f.x) > Mathf.Abs(f.y)
+            ? new Vector2(Mathf.Sign(f.x), 0f)
+            : new Vector2(0f, Mathf.Sign(f.y));
+    }
+
+    /// <summary>
+    /// 숲 진행 방향의 작은 축 한 방향(숲길은 남서쪽 — 지금 씬 값이면 왼쪽). S#19D 퇴장에 쓴다.
+    /// 큰 축(아래)으로 나가면 루 바로 앞에서 정면 얼굴로 화면 가운데를 지나간다 — D 1017 「카메라를 쿠루의 얼굴 쪽으로 돌리지 않는다」.
+    /// </summary>
+    static Vector2 ForestSideAxis()
+    {
+        var entrance = FindAnyObjectByType<ForestEntranceDirector>();
+        Vector2 f = entrance != null ? entrance.forwardOffset : Vector2.down;
+        if (f.sqrMagnitude < 0.0001f) return Vector2.left;
+        return Mathf.Abs(f.x) > Mathf.Abs(f.y)
+            ? new Vector2(0f, f.y < 0f ? -1f : 1f)
+            : new Vector2(f.x > 0f ? 1f : -1f, 0f);
+    }
+
+    /// <summary>
+    /// 가로 · 세로 한 방향씩 걷는 경유점. 쿠루가 루와 같은 줄 뒤에 있으면 먼저 옆으로 비켜 루를 뚫지 않는다.
+    /// <paramref name="backToLane"/> 이면 마지막에 루의 줄(<paramref name="stop"/>)로 들어선다.
+    /// </summary>
+    static List<Vector2> LeadPath(Vector2 from, Vector2 lu, Vector2 stop, Vector2 fwd, bool backToLane)
+    {
+        Vector2 side = new Vector2(-fwd.y, fwd.x);
+        var pts = new List<Vector2>();
+        Vector2 p = from;
+        float lateral = Vector2.Dot(from - lu, side);
+        float along   = Vector2.Dot(from - lu, fwd);
+        if (Mathf.Abs(lateral) < MovementBeats.KuruLeadSidestepTiles * 0.8f && along < 0.5f)
+        {
+            float sign = lateral >= 0f ? 1f : -1f;
+            p += side * (sign * MovementBeats.KuruLeadSidestepTiles - lateral);
+            pts.Add(p);
+        }
+        p += fwd * Vector2.Dot(stop - p, fwd);
+        pts.Add(p);
+        if (backToLane && (stop - p).sqrMagnitude > 0.0001f) pts.Add(stop);
+        return pts;
+    }
+
+    static CompanionFollow FindLeadingCompanion(string command)
+    {
+        var kuru = FindAnyObjectByType<CompanionFollow>();
+        if (kuru == null || !kuru.isActiveAndEnabled || kuru._player == null || kuru._rb == null)
+        {
+            Debug.LogWarning($"[YarnCommand:{command}] 따라오는 쿠루(CompanionFollow)가 없어 건너뜁니다.");
+            return null;
+        }
+        return kuru;
+    }
+
+    /// <summary>
+    /// <c>&lt;&lt;kuru_lead&gt;&gt;</c> — S#17D. 쿠루가 진행 방향으로 몸을 돌려 먼저 걸어가 루보다
+    /// <see cref="MovementBeats.KuruLeadStopTiles"/> 앞에서 멈출 때까지 대사를 기다린다. 그 뒤 노드가 끝나 조작권이 돌아온다.
+    /// 쿠루는 멈춘 자리에서 기다리다 루가 가까이 오면 평소처럼 따라온다.
+    /// </summary>
+    [Yarn.Unity.YarnCommand("kuru_lead")]
+    public static IEnumerator KuruLeadFromYarn()
+    {
+        var kuru = FindLeadingCompanion("kuru_lead");
+        if (kuru == null) yield break;
+
+        Vector2 fwd  = ForestForwardAxis();
+        Vector2 lu   = kuru._player.position;
+        Vector2 stop = lu + fwd * MovementBeats.KuruLeadStopTiles;
+        kuru.BeginLead(LeadPath(kuru._rb.position, lu, stop, fwd, true),
+                       MovementBeats.KuruLeadSpeed, MovementBeats.KuruLeadRejoinTiles);
+        Dbg.Log($"[CompanionFollow] 앞장 시작(S#17D) — 쿠루 {kuru._rb.position} → {stop} · 방향 {fwd} · {MovementBeats.KuruLeadSpeed}/초");
+
+        float t = 0f;
+        while (kuru != null && kuru.IsLeading && !kuru.LeadArrived && t < MovementBeats.KuruLeadTimeoutSeconds)
+        {
+            t += Time.deltaTime;
+            yield return null;
+        }
+        if (kuru == null) yield break;
+        if (kuru.IsLeading && !kuru.LeadArrived)
+        {
+            Debug.LogWarning($"[YarnCommand:kuru_lead] {MovementBeats.KuruLeadTimeoutSeconds}초 안에 멈춤 자리에 닿지 못해 그 자리에 세운다.");
+            kuru.HoldLeadHere();
+        }
+        float ahead = Vector2.Dot((Vector2)kuru.transform.position - (Vector2)kuru._player.position, fwd);
+        Dbg.Log($"[CompanionFollow] 앞장 멈춤(S#17D) — {t:0.00}초 · 쿠루 {(Vector2)kuru.transform.position} · 루보다 진행 방향으로 {ahead:0.00}");
+    }
+
+    /// <summary>
+    /// <c>&lt;&lt;kuru_lead_out&gt;&gt;</c> — S#19D. 쿠루가 숲길 쪽(진행 방향의 가로 축 · <see cref="ForestSideAxis"/>)으로 걸어 화면 밖으로 나가고,
+    /// 나간 프레임에 루가 뒤따라 <see cref="MovementBeats.LuFollowTiles"/> 걷는다. 카메라는 건드리지 않는다(루 기준 그대로).
+    /// 쿠루는 화면 밖에서 기다리다 루가 가까이 오면 평소처럼 따라온다.
+    /// </summary>
+    [Yarn.Unity.YarnCommand("kuru_lead_out")]
+    public static IEnumerator KuruLeadOutFromYarn()
+    {
+        var kuru = FindLeadingCompanion("kuru_lead_out");
+        if (kuru == null) yield break;
+
+        Vector2 fwd  = ForestSideAxis();
+        Vector2 lu   = kuru._player.position;
+        Vector2 far  = lu + fwd * 40f;   // 화면 밖에 나가면 그 자리에 세운다 — 끝점은 닿지 않는 먼 곳
+        kuru.BeginLead(LeadPath(kuru._rb.position, lu, far, fwd, false),
+                       MovementBeats.KuruExitSpeed, MovementBeats.KuruLeadRejoinTiles);
+        Dbg.Log($"[CompanionFollow] 앞장 시작(S#19D) — 쿠루 {kuru._rb.position} · 방향 {fwd} · {MovementBeats.KuruExitSpeed}/초");
+
+        float t = 0f;
+        while (kuru != null && kuru.IsLeading && !kuru.LeadArrived && !IsOffScreen(kuru.transform)
+               && t < MovementBeats.KuruExitTimeoutSeconds)
+        {
+            t += Time.deltaTime;
+            yield return null;
+        }
+        if (kuru == null) yield break;
+        bool off = IsOffScreen(kuru.transform);
+        kuru.HoldLeadHere();
+        if (!off) Debug.LogWarning("[YarnCommand:kuru_lead_out] 쿠루가 화면 밖으로 나가지 못한 채 멈췄다 — 그 자리에서 루를 걷게 한다.");
+        Dbg.Log($"[CompanionFollow] 쿠루 화면 밖(S#19D) — {t:0.00}초 · 화면 밖 {off} · 쿠루 {(Vector2)kuru.transform.position} · 루 걷기 시작");
+
+        yield return WalkLu(kuru._player, fwd, MovementBeats.LuFollowTiles, MovementBeats.LuFollowSpeed);
+        Dbg.Log($"[CompanionFollow] 루 뒤따름 끝(S#19D) — 루 {(Vector2)kuru._player.position}");
+    }
+
+    /// <summary>스프라이트가 카메라 화면 밖에 완전히 나갔는가.</summary>
+    static bool IsOffScreen(Transform who)
+    {
+        var cam = Camera.main;
+        if (cam == null || who == null) return true;
+        var sr = who.GetComponentInChildren<SpriteRenderer>();
+        Bounds b = sr != null ? sr.bounds : new Bounds(who.position, Vector3.one);
+        Vector3 lo = cam.WorldToViewportPoint(b.min);
+        Vector3 hi = cam.WorldToViewportPoint(b.max);
+        return hi.x < 0f || lo.x > 1f || hi.y < 0f || lo.y > 1f;
+    }
+
+    /// <summary>
+    /// 잠긴 루를 한 방향으로 걷게 한다. 잠긴 컨트롤러가 속도를 덮어쓰므로 위치를 직접 옮긴다(NightSequenceManager.ReturnLuToBed 와 같은 방식).
+    /// </summary>
+    static IEnumerator WalkLu(Transform lu, Vector2 dir, float tiles, float speed)
+    {
+        if (lu == null || tiles <= 0f) yield break;
+        var rb   = lu.GetComponent<Rigidbody2D>();
+        var anim = lu.GetComponent<Animator>();
+        if (anim != null)
+        {
+            int d = Mathf.Abs(dir.x) > Mathf.Abs(dir.y) ? 1 : (dir.y > 0f ? 2 : 0);
+            Vector3 s = lu.localScale;
+            s.x = d == 1 ? Mathf.Abs(s.x) * (dir.x > 0f ? -1f : 1f) : Mathf.Abs(s.x);
+            lu.localScale = s;
+            anim.SetInteger("dir", d);
+            anim.SetBool("isRun", true);
+        }
+        Vector2 start = rb != null ? rb.position : (Vector2)lu.position;
+        Vector2 end   = start + dir * tiles;
+        Vector2 p     = start;
+        while (lu != null && (p - end).sqrMagnitude > 0.000001f)
+        {
+            p = Vector2.MoveTowards(p, end, speed * Time.fixedDeltaTime);
+            if (rb != null) { rb.position = p; rb.linearVelocity = Vector2.zero; }
+            else lu.position = new Vector3(p.x, p.y, lu.position.z);
+            yield return new WaitForFixedUpdate();
+        }
+        if (anim != null) anim.SetBool("isRun", false);
     }
 }

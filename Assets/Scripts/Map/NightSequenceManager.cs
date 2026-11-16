@@ -88,6 +88,8 @@ public class NightSequenceManager : MonoBehaviour
     public Transform luBedPoint;
     [Tooltip("침대까지 걸리는 시간(초). 정본 D-S#02: 「반사적으로 … 망설임이 없다. 몸에 밴 동작」 — 짧게 둔다.")]
     public float returnToBedDuration = 0.4f;
+    [Tooltip("문 손잡이 돌아가는 소리 이름(D-S#02 [SFX]). 이 소리가 나는 프레임에 루가 침대로 걷기 시작한다. 비우면 무음 — 파일이 아직 없다.")]
+    public string doorknobSfxName = "";
 
     // ── S#03 — 못 들은 척 ──────────────────────────
     [Header("S#03 — 못 들은 척 (Yarn 노드)")]
@@ -129,6 +131,12 @@ public class NightSequenceManager : MonoBehaviour
     // ── 조명 전환 ─────────────────────────────────
     [Header("조명 전환 (야간 → 주간, 시퀀스 종료 시)")]
     public GameObject nightLightingRoot;
+    [Tooltip("밤 부엌 보조등 자리(월드). 2026-11-07 사용자 결정 — 수동작업 4-3.")]
+    public Vector2 kitchenNightLightPos = new Vector2(-3.4f, 0.4f);
+    public Color kitchenNightLightColor = new Color(1f, 0.95f, 0.85f, 1f);
+    public float kitchenNightLightIntensity = 0.4f;
+    public float kitchenNightLightInner = 2f;
+    public float kitchenNightLightOuter = 5f;
     public GameObject dayLightingRoot;
 
     // ── 캐싱된 WaitForSeconds (GC 방지) ───────────────
@@ -158,9 +166,40 @@ public class NightSequenceManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 밤 부엌 보조등. 평소 꺼 둔 거실 조명(BE#01-b 전용)을 대신한다. 밤 조명 아래 자식이라 낮에는 함께 꺼진다.
+    /// 전역광 · 거실 조명 값은 건드리지 않는다.
+    /// </summary>
+    void CreateKitchenNightLight()
+    {
+        if (nightLightingRoot == null) return;
+        var go = new GameObject("밤 부엌 등 [Auto]");
+        go.transform.SetParent(nightLightingRoot.transform, false);
+        go.transform.position = kitchenNightLightPos;
+
+        var light = go.AddComponent<Light2D>();
+        light.lightType = Light2D.LightType.Point;
+        light.color = kitchenNightLightColor;
+        light.intensity = kitchenNightLightIntensity;
+        light.pointLightInnerRadius = kitchenNightLightInner;
+        light.pointLightOuterRadius = kitchenNightLightOuter;
+        light.falloffIntensity = 0.5f;
+
+        var night = nightLightingRoot.GetComponent<Light2D>();
+        if (night != null) light.targetSortingLayers = night.targetSortingLayers;
+    }
+
     void Start()
     {
-        if (GameState.isNightSequenceWatched) return;
+        CreateKitchenNightLight();
+
+        if (GameState.isNightSequenceWatched)
+        {
+            // 씬 기본이 밤 조명이다. 낮 저장을 불러오면 밤으로 남았다(2026-11-06 마당 불러오기 실측).
+            if (nightLightingRoot != null) nightLightingRoot.SetActive(false);
+            if (dayLightingRoot   != null) dayLightingRoot.SetActive(true);
+            return;
+        }
 
         if (_skipForTesting)
         {
@@ -175,6 +214,7 @@ public class NightSequenceManager : MonoBehaviour
 
     IEnumerator RunNightSequence()
     {
+        RoomMaskController.BeginEvent();   // S#01~S#03 — 이벤트 동안 그 방 밖을 가린다(RoomMaskController)
         yield return _wait05s;
 
         if (!string.IsNullOrEmpty(yarnNode_opening))
@@ -198,6 +238,7 @@ public class NightSequenceManager : MonoBehaviour
             KitchenTriggerCutscene.Instance?.TeleportToDiningTable();
         });
 
+        RoomMaskController.EndEvent();   // S#04 는 KitchenTriggerCutscene 이 다시 건다
         yield return _wait07s;
         KitchenTriggerCutscene.Instance?.BeginCutscene();
     }
@@ -263,8 +304,8 @@ public class NightSequenceManager : MonoBehaviour
         SetSeraLightPresence(0f);
         FadeSeraLight(1f, 1f);
 
-        // 발소리에 루가 반사적으로 침대로 돌아간다(D-S#02 ▶ 연출). 세라가 걷는 동안 같이 일어난다.
-        StartCoroutine(ReturnLuToBed());
+        // 루가 침대로 돌아가는 것은 세라의 첫 대사 뒤 손잡이 소리 프레임이다(D-S#02 「문 손잡이가 천천히 돌아간다. 루는 자리에 눕는다.」).
+        //   yarn House_Sera_Lock_Enter 의 <<lu_return_bed>> 가 맡는다(우편함 17 — 전에는 발소리와 같은 때였다).
         yield return SeraWalkTo(seraDoorOutsidePoint);
         SeraFace(Vector2.up);
 
@@ -365,6 +406,28 @@ public class NightSequenceManager : MonoBehaviour
         PlayerStats.Instance != null
             ? PlayerStats.Instance.GetComponent<ClearSky.SimplePlayerController>()
             : Object.FindAnyObjectByType<ClearSky.SimplePlayerController>();
+
+    /// <summary>
+    /// <c>&lt;&lt;lu_return_bed&gt;&gt;</c> — S#02. 세라 「…아직 안 자고 있니?」 대사창이 닫힌 뒤 손잡이 소리를 내고,
+    /// 같은 프레임에 루가 멈춤 없이 침대로 걷기 시작한다. 도착할 때까지 대사를 기다린다(그다음 루 「아니에요. …」).
+    /// 눕는 그림이 없어 침대 자리에서 멈추는 것까지만 한다.
+    /// </summary>
+    [Yarn.Unity.YarnCommand("lu_return_bed")]
+    public static IEnumerator LuReturnBedFromYarn()
+    {
+        var mgr = FindAnyObjectByType<NightSequenceManager>();
+        if (mgr == null)
+        {
+            Debug.LogWarning("[YarnCommand:lu_return_bed] NightSequenceManager 가 없어 건너뜁니다.");
+            yield break;
+        }
+        mgr.PlaySfxIfNamed(mgr.doorknobSfxName);
+        Dbg.Log($"[NightSequenceManager] S#02 손잡이 소리({(string.IsNullOrEmpty(mgr.doorknobSfxName) ? "이름 없음 · 무음" : mgr.doorknobSfxName)}) — 루 침대로 t={Time.time:0.000}");
+        if (MovementBeats.S02KnobToLuStepSeconds > 0f)
+            yield return new WaitForSeconds(MovementBeats.S02KnobToLuStepSeconds);
+        yield return mgr.StartCoroutine(mgr.ReturnLuToBed());
+        Dbg.Log($"[NightSequenceManager] S#02 루 침대 도착 t={Time.time:0.000}");
+    }
 
     /// <summary>
     /// 루를 침대 자리로 짧게 옮긴다. 조작이 잠겨 있어 SimplePlayerController 가 Animator 를

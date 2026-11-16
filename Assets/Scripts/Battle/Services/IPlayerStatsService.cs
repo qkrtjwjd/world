@@ -15,5 +15,6 @@ public interface IPlayerStatsService
 
     void AddPuppetization(float amount);
     void ReducePuppetization(float amount);
-    void AddPuppetizationOnKill(float multiplier = 1f);
+    void AddPuppetizationOnKill();
+    void ReducePuppetizationOnSpare();
 }

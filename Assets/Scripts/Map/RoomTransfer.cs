@@ -114,6 +114,35 @@ public class RoomTransfer : MonoBehaviour
         OnRoomExited?.Invoke();
     }
 
+    /// <summary>
+    /// 지금 방에서 나간다 — 트리거 퇴장(OnTriggerExit2D)과 같은 처리(CurrentRoom 비움 · 덮개 닫기).
+    /// 컷씬이 루를 방 밖으로 순간이동시킬 때 쓴다(<see cref="BadEndingDirector"/>). 방에 있지 않으면 아무것도 하지 않는다.
+    /// </summary>
+    public static void LeaveCurrent()
+    {
+        var cur = CurrentRoom;
+        if (cur == null) return;
+        CurrentRoom = null;
+        cur.ExitRoom();
+    }
+
+    /// <summary>그 점이 방 경계(roomBound) 안에 드는 방. 없으면 null. 꺼진 경계도 꼭짓점으로 잰다(꺼진 콜라이더의 bounds 는 0 이다).</summary>
+    public static RoomTransfer FindRoomAt(Vector2 p)
+    {
+        foreach (var rt in FindObjectsByType<RoomTransfer>(FindObjectsInactive.Include))
+        {
+            var b = rt.roomBound;
+            if (b == null) continue;
+            var m = b.transform.localToWorldMatrix;
+            Vector2 h = b.size * 0.5f;
+            Vector2 c0 = m.MultiplyPoint3x4(b.offset - h), c1 = m.MultiplyPoint3x4(b.offset + h);
+            if (p.x >= Mathf.Min(c0.x, c1.x) && p.x <= Mathf.Max(c0.x, c1.x) &&
+                p.y >= Mathf.Min(c0.y, c1.y) && p.y <= Mathf.Max(c0.y, c1.y))
+                return rt;
+        }
+        return null;
+    }
+
     // ─────────────────────────────────────────────
     //  헬퍼
     // ─────────────────────────────────────────────

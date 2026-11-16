@@ -7358,6 +7358,8 @@ MonoBehaviour:
   dialoguePosition: {fileID: 7338865650537663559}
   deathChance: 0.15
   moveSpeed: 1
+  placeholderPortrait: {fileID: 21300000, guid: 6c8ebe7dd6f303d439088b673bfc75ac, type: 3}
+  placeholderPlayerPortrait: {fileID: 21300000, guid: f313682e4ae146b4aa95e2465ff93064, type: 3}
 --- !u!1 &8816891397632556114
 GameObject:
   m_ObjectHideFlags: 0

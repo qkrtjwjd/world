@@ -70,7 +70,9 @@ public class RealityGradeRenderFeature : ScriptableRendererFeature
 
     protected override void Dispose(bool disposing)
     {
-        Instance = null;
+        // 렌더러를 다시 만들 때 새 피처의 Create 가 옛 피처의 Dispose 보다 먼저 올 수 있다 —
+        //   무조건 null 로 지우면 살아 있는 피처를 잃는다(2026-11-01). 자기 자신일 때만 지운다.
+        if (Instance == this) Instance = null;
         _pass?.Cleanup();
     }
 }

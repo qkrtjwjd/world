@@ -102,8 +102,9 @@ public class VillagePatrolController : MonoBehaviour
     ///
     ///   · 순찰 라운드 카운터 → 1회차
     ///   · 세라 → 광장에서 점검 상태로 재시작
-    ///   · 엄폐물 → 전량 복원, 소실 단계 0
+    ///   · 세라 걸음 → 1회차 속도(라운드에서 나오므로 카운터와 함께 돌아간다 · 마을 평면도 v1.1 10-1)
     ///   · 필터 → 환상 복귀, 단검 파지 해제
+    ///   (엄폐물 전량 복원은 2026-11-09 엄폐물 폐기로 없앴다 — 마을 평면도 v1.1 10-1 · 우편함 13번)
     ///
     /// 첫 진입에서는 전부 이미 그 상태이므로 아무 일도 일어나지 않는다.
     /// 되감기로 다시 들어왔을 때만 실제로 되돌린다.
@@ -112,8 +113,7 @@ public class VillagePatrolController : MonoBehaviour
     /// </summary>
     void ResetVillageState()
     {
-        SeraPatrol.Instance?.ResetPatrol();
-        VillageCoverController.Instance?.ResetAll();
+        SeraPatrol.Instance?.ResetPatrol();   // 라운드 1 · 광장 점검 · 걸음 1회차 속도
 
         // 단검을 파지한 채 잡혔더라도 환상으로 돌려놓는다. 상태는 IsRealityView 하나만 본다.
         DaggerFilterController.Instance?.SwitchToFantasyForced();

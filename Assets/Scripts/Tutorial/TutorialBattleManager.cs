@@ -184,6 +184,11 @@ public class TutorialBattleManager : MonoBehaviour
     [Tooltip("늑대가 루에게서 이 거리까지 걸어나와 멈춘다.")]
     public float wolf2StopDistance = 2.5f;
 
+    [Header("테스트 전용 — 에디터 · 개발 빌드만")]
+    [Tooltip("켜면 S#19 액션 전투 시작 때 루 체력을 최대로 채운다. 기본은 꺼짐이고, 게임 규칙은 S#17 피해가 S#19 로 이어지는 것이다. " +
+             "일반 빌드에서는 켜져 있어도 동작하지 않는다.")]
+    public bool debugFullHealAtS19 = false;
+
     IEnumerator Battle2Flow(GameObject enemyObject)
     {
         // S#19A [CAM] 「고정. 늑대와 루 · 쿠루가 한 화면에 들어온 구도를 유지하고 컷을 잇지 않는다」(D 941).
@@ -247,6 +252,14 @@ public class TutorialBattleManager : MonoBehaviour
         // 마무리 구간(5% · E키 · 2초 이탈)은 숲 전투에서만 연다 (F-2-6).
         HackSlashCombatManager.Instance.useFinisherWindow = true;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (debugFullHealAtS19 && PlayerStats.Instance != null)
+        {
+            PlayerStats.Instance.RecoverHealth(PlayerStats.Instance.maxHealth);
+            StaticUIManager.Instance?.UpdateHealthBars();
+        }
+#endif
+
         // 핵앤슬래시 강제 시작
         // 안내 힌트를 띄우지 않는다 — 튜토리얼은 쿠루의 대사로만 처리한다(F-2-5 ※).
         EncounterManager.Instance.ForceStartHackSlash(
@@ -258,6 +271,8 @@ public class TutorialBattleManager : MonoBehaviour
         BattleTutorialDirector.Instance?.BeginEncounter(
             BattleTutorialDirector.Encounter.Wolf2Action);
 
+        int deathsAtStart = BattleDeathScreen.ShowCount;
+
         // 전투가 끝날 때까지 폴링
         while (HackSlashCombatManager.IsActive)
             yield return _wait02;
@@ -265,6 +280,10 @@ public class TutorialBattleManager : MonoBehaviour
         // 마무리 구간은 숲 전투 전용이다. 켜둔 채로 두면 이후 일반 액션 전투에도 남는다.
         if (HackSlashCombatManager.Instance != null)
             HackSlashCombatManager.Instance.useFinisherWindow = false;
+
+        // 지면 끝낸 것으로 치지 않는다(S#17 과 같다). 2026-11-06: 사망 화면 동안 시간이 멈춰 이 흐름이 복귀 뒤에야 이어지고
+        //   step 을 2 로 덮어써, 토끼 슬롯으로 돌아왔는데도 S#19 를 끝낸 진행이 됐다(배치 실측).
+        if (BattleDeathScreen.ShowCount != deathsAtStart) yield break;
 
         // 결과 텍스트 표시 시간 대기
         yield return _wait05;

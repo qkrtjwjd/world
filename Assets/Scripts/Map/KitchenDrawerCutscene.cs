@@ -80,6 +80,7 @@ public class KitchenDrawerCutscene : MonoBehaviour
     IEnumerator PlayCutscene()
     {
         var ctrl = YarnDialogue.LockPlayer();
+        RoomMaskController.BeginEvent();   // S#08 — 이벤트 동안 그 방 밖을 가린다(RoomMaskController)
 
         // 서랍 안 — 즉시 띄운다(페이드 없음 · F-3-9). 카메라로 대신하지 않는다(개정 D 문단 336 · E-64).
         OverlayCut.Instance.Show(OverlayIds.HouseKitchenDrawer);
@@ -110,6 +111,7 @@ public class KitchenDrawerCutscene : MonoBehaviour
 
         ObjectiveManager.Instance?.ShowObjective(objectiveHeader, objectiveBody);
 
+        RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
     }
 

@@ -523,8 +523,8 @@ MonoBehaviour:
   dialoguePanel: {fileID: 9035235738118080561}
   lineBodyText: {fileID: 5033381814586809858}
   characterNameContainer: {fileID: 8498630732531705181}
-  portraitImage: {fileID: 8208262555482652456}
-  portraitImageRight: {fileID: 9171024164036645450}
+  portraitImage: {fileID: 9171024164036645450}
+  portraitImageRight: {fileID: 8208262555482652456}
   spriteData: {fileID: 11400000, guid: 9d2f4a71c86b4e03ab5719ec3f0d6b84, type: 2}
   linePresenter: {fileID: 0}
   dialogueBackground: {fileID: 0}

@@ -151,11 +151,13 @@ public class PlayerStats : MonoBehaviour, IPlayerStatsService
         _gameStateDirty = true;
     }
 
+    /// <summary>
+    /// 멘탈만 깎는다. 2026-11-07 사용자 결정: 인형화 연동(×0.5)을 없앴다 — 소수의 출처였고 정본 고정값에 없다.
+    /// </summary>
     public void AddTrauma(float amount)
     {
         currentMental = Mathf.Max(0f, currentMental - amount);
         _gameStateDirty = true;
-        ReducePuppetization(amount * 0.5f);
     }
 
     public void RecoverMental(float amount)
@@ -177,28 +179,11 @@ public class PlayerStats : MonoBehaviour, IPlayerStatsService
     }
 
     /// <summary>
-    /// 적 처치 시 현재 인형화 구간에 따라 인형화를 증가시킵니다.
+    /// 전투 결과 몰살. 데모 고정값 +1(C-2-2 ※ · F-2-6). 적 1마리 결과마다 한 번 부른다.
+    /// 2026-11-07 사용자 결정: 본편 범위값(구간별 난수 · 소수)을 데모에서 굴리지 않는다.
     /// </summary>
-    /// <param name="multiplier">최종 배율 (공감 승리 등 감면 시 1 미만 전달)</param>
-    public void AddPuppetizationOnKill(float multiplier = 1f)
-    {
-        float pct = maxPuppetization > 0f ? currentPuppetization / maxPuppetization * 100f : 0f;
+    public void AddPuppetizationOnKill() => AddPuppetization(CorruptionManager.CorruptionOnKill);
 
-        float baseAmount;
-        float stageMultiplier;
-
-        switch (CorruptionManager.GetStage(pct))
-        {
-            case CorruptionStage.Autonomy:
-                baseAmount = Random.Range(1f, 2f);     stageMultiplier = 1.0f; break;
-            case CorruptionStage.Crack:
-                baseAmount = Random.Range(1.5f, 2.5f); stageMultiplier = 1.2f; break;
-            case CorruptionStage.Backfire:
-                baseAmount = Random.Range(2f, 3f);     stageMultiplier = 1.5f; break;
-            default: // Loss, Doll
-                baseAmount = Random.Range(2.5f, 4f);   stageMultiplier = 2.0f; break;
-        }
-
-        AddPuppetization(baseAmount * stageMultiplier * multiplier);
-    }
+    /// <summary>전투 결과 불살(정화 · 도주). 데모 고정값 −1. 적 1마리 결과마다 한 번 부른다.</summary>
+    public void ReducePuppetizationOnSpare() => AddPuppetization(CorruptionManager.CorruptionOnSpare);
 }

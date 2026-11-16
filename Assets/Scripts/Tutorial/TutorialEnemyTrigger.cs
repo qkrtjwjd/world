@@ -35,11 +35,23 @@ public class TutorialEnemyTrigger : MonoBehaviour
         GetComponent<EnemyAI>()?.SetChase(false);
     }
 
+    float _nextBlockedLog;
+
+    /// <summary>S#19 늑대 곁에 있는데 발동이 안 될 때 까닭을 남긴다(2026-11-06 직접 플레이에서 안 나고 재현 안 됨).</summary>
+    void LogWhyNotTriggered()
+    {
+        if (tutorialStep != 1 || _triggered || Time.unscaledTime < _nextBlockedLog || PlayerStats.Instance == null) return;
+        if (Vector2.Distance(PlayerStats.Instance.transform.position, transform.position) > approachRadius) return;
+        _nextBlockedLog = Time.unscaledTime + 5f;
+        Dbg.LogWarning($"[S#19] 늑대 곁인데 대기 중 — step {GameState.tutorialBattleStep} · 합류 {GameState.isKuruJoined} · " +
+                       $"대화 {YarnDialogue.IsRunning} · 턴제 {BattleSystem.IsActive} · 액션 {HackSlashCombatManager.IsActive}");
+    }
+
     void Update()
     {
         if (_triggered) return;
-        if (GameState.tutorialBattleStep != tutorialStep || !GameState.isKuruJoined) return;
-        if (YarnDialogue.IsRunning || BattleSystem.IsActive || HackSlashCombatManager.IsActive) return;
+        if (GameState.tutorialBattleStep != tutorialStep || !GameState.isKuruJoined) { LogWhyNotTriggered(); return; }
+        if (YarnDialogue.IsRunning || BattleSystem.IsActive || HackSlashCombatManager.IsActive) { LogWhyNotTriggered(); return; }
         var cam = Camera.main;
         if (cam == null || PlayerStats.Instance == null) return;
 

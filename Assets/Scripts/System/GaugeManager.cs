@@ -219,7 +219,9 @@ public class GaugeManager : PersistentSingleton<GaugeManager>
 
         OnGaugeChanged?.Invoke(fantasyRealityGauge);
         NotifyWorldObjects(false);
-        CheckCrackEvent();
+        // 내려와서 도달했을 때만이다(C-3-3 「10 이하 도달 시」). 2026-11-06: 정화 게이지 +5 로 올라가는 중에도
+        //   값이 10 이하라 끝난 전투에서 발동했다.
+        if (fantasyRealityGauge < prev) CheckCrackEvent();
     }
 
     // ──────────────────────────────────────────
@@ -464,7 +466,11 @@ public class GaugeManager : PersistentSingleton<GaugeManager>
     // ──────────────────────────────────────────
     void CheckCrackEvent()
     {
-        if (fantasyRealityGauge > 0f && fantasyRealityGauge <= 10f && _crackCooldownRemaining <= 0f)
+        // 균열 이벤트는 전투 중 이벤트다(C-7-1). 전투 밖(집 · 마을 탐험 · 컷신)에서는 게이지가 어떻게 바뀌어도 발동하지 않는다.
+        //   2026-11-01: 집 구간에서 디버그 키로 게이지를 내린 직후 발동해 인형화가 움직였다(사용자 직접 플레이).
+        //   쿨다운도 소모하지 않는다 — 전투에 들어간 뒤 첫 판정이 막히지 않게.
+        if (!(BattleSystem.IsActive || HackSlashCombatManager.IsActive)) return;
+        if (fantasyRealityGauge <= 10f && _crackCooldownRemaining <= 0f)   // 0 도 발동이다(C-3-1 표 · C-7-1 바닥 도달)
         {
             _crackCooldownRemaining = crackEventCooldown;
             CrackEventManager.TriggerCrackEvent();

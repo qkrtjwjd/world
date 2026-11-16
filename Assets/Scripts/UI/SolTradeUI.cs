@@ -199,6 +199,9 @@ public class SolTradeUI : MonoBehaviour
     public void ForceClose()
     {
         if (_state == State.Closed) return;
+        // 마을 창만 닫는다. 2026-11-07 메인 실행: 세라는 루가 숲에 있어도 마을을 순찰해, 광장에 들어올 때
+        //   SeraApproachTrigger 가 숲 거래창(S#20)까지 닫았다. SolNPC.SetHidden 은 이미 같은 조건을 건다.
+        if (_mode != TradeMode.VillageBrowse) return;
         Close();   // _session 증가로 진행 중인 대사 코루틴이 스스로 빠져나온다
     }
 

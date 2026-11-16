@@ -17,6 +17,7 @@ public class RealityGaugeDriver : MonoBehaviour
     public float lerpSpeed = 4f;
 
     private float _currentNormalized = 0.3f;
+    private static readonly int GaugeGlobalId = Shader.PropertyToID("_RealityGaugeNorm");
     private bool  _warned;
 
     /// <summary>
@@ -69,6 +70,9 @@ public class RealityGaugeDriver : MonoBehaviour
 
     void ApplyToFeature(float normalized)
     {
+        // 세라 전용 머티리얼(SeraSpriteLit)이 화면 게이지와 같은 값으로 채도를 보상한다.
+        Shader.SetGlobalFloat(GaugeGlobalId, normalized);
+
         var f = Feature;
         if (f == null) { WarnIfStillMissing(); return; }
         f.SetGauge(normalized);
@@ -83,11 +87,22 @@ public class RealityGaugeDriver : MonoBehaviour
     void WarnIfStillMissing()
     {
         if (_warned || Application.isBatchMode) return;
-        if (Time.realtimeSinceStartup < WarnGraceSeconds) return;
+        // ⚠ 2026-11-01: 유예를 Time.realtimeSinceStartup 으로 쟀더니 에디터에서는 「에디터를 켠 뒤」 시간이라
+        //   플레이 첫 프레임(렌더러가 아직 피처를 Create 하기 전)에 바로 경고가 났다. 피처는 쓰는 렌더러 에셋
+        //   (New Universal Render Pipeline Asset 1_Renderer)에 이미 있다. (아래 (2) 로 바꿨다).
+        //   2026-11-01 (2): 그래도 사용자 에디터에서 플레이 첫 Update 에 찍혔다(Editor.log 22:33 — 「Loaded scene 0.backup」 바로 뒤).
+        //   절대 시각 차는 첫 프레임에 이미 유예를 넘을 수 있다(씬 로드 · 도메인 리로드가 그 프레임에 묶인다).
+        //   그래서 「피처 없이 지난 프레임 수」와 「그 프레임들의 시간 합(한 프레임은 0.1초까지만)」 둘 다 넘어야 경고한다.
+        _missingFrames++;
+        _missingSeconds += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+        if (_missingFrames < WarnGraceFrames || _missingSeconds < WarnGraceSeconds) return;
         _warned = true;
         Debug.LogWarning("[RealityGaugeDriver] RealityGradeRenderFeature 를 찾을 수 없습니다. " +
                          "URP Renderer Asset 에 RealityGradeRenderFeature 를 추가했는지 확인하세요.");
     }
 
     const float WarnGraceSeconds = 5f;
+    const int   WarnGraceFrames  = 120;
+    private int   _missingFrames;
+    private float _missingSeconds;
 }

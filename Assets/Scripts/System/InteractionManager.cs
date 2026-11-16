@@ -103,13 +103,16 @@ public class InteractionManager : MonoBehaviour
 
         // 입력 감지 (리바인딩 가능 키)
         KeyCode interactKey = SettingsManager.Instance?.keyInteract ?? KeyCode.E;
-        if (Input.GetKeyDown(interactKey))
+        if (KeyInput.GetKeyDown(interactKey))
         {
             if (_cooldown <= 0f && _active != null)
             {
                 _active.Interact();
                 _cooldown = 0.5f;
             }
+            else if (_active != null)
+                // 2026-11-01 진단 — 「첫 누름에 반응하지 않았다」의 원인을 남긴다(에디터 · 개발 빌드만).
+                Dbg.Log($"[상호작용] {interactKey} 무시 — 쿨타임 {_cooldown:F2}초 ({_active.name})");
         }
     }
 
@@ -152,6 +155,7 @@ public class InteractionManager : MonoBehaviour
             var t = _triggers[i];
             if (t == null) { _triggers.RemoveAt(i); continue; }
             if (!t.isActiveAndEnabled) continue;   // 꺼 둔 진행 트리거는 대상이 아니다(2026-10-25 — 예전에는 GameObject 만 봤다)
+            if (t.IsEmptyOnInspectable) continue;  // 조사 물건에 남은 빈 트리거 — 조사를 막지 않게(2026-11-01 (2) 냉장고 · 부엌 마시멜로)
 
             float d = (t.transform.position - playerPos).sqrMagnitude;
             if (d < minSqDist) { minSqDist = d; closest = t; }

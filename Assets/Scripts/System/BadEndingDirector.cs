@@ -199,6 +199,15 @@ public class BadEndingDirector : MonoBehaviour
         //   같은 GameObject 에 붙은 컴포넌트를 통째로 날린 전례가 있다. 컴포넌트만 지운다.
         if (Instance != null && Instance != this) { Destroy(this); return; }
         Instance = this;
+
+        // ⚠ 2026-11-06 사용자 지시: 거실 조명은 평소에 꺼 둔다. 씬에 켜진 채라 낮 · 밤 내내 부엌 · 거실을 비췄다.
+        //   켜는 것은 BE#01-b 뿐이다(RunBE01b_LivingWait). 씬 값(세기 · 각도)은 그대로 둔다.
+        SetLivingLight(false);
+    }
+
+    void SetLivingLight(bool on)
+    {
+        if (livingLight != null) livingLight.enabled = on;
     }
 
     void OnDestroy()
@@ -419,6 +428,7 @@ public class BadEndingDirector : MonoBehaviour
         TeleportPlayer(livingRoomSpawn);
         FaceLu(Vector2.down);                       // 정면을 응시한다(489)
         CameraDirector.Instance?.Hold();
+        SetLivingLight(true);                       // 암전 속에서 켠다 — 평소에는 꺼져 있다
         yield return FadeIn();
         yield return WaitBeat();
 
@@ -474,7 +484,9 @@ public class BadEndingDirector : MonoBehaviour
         PlaySfxIfNamed(sfxBasketDownName);
         yield return new WaitForSecondsRealtime(0.4f);
 
-        if (_seraWalker != null) yield return _seraWalker.WalkTo(seraGreetPoint, walkSpeed);
+        // 세라 걸음은 집 컷씬과 같은 빠르기다 — 세라는 어느 장면에서도 서두르지 않는다(우편함 17 · 1.6 → 1.2).
+        //   walkSpeed(씬 1.6)는 루 걸음에만 남는다.
+        if (_seraWalker != null) yield return _seraWalker.WalkTo(seraGreetPoint, MovementBeats.SeraCutsceneWalkSpeed);
         _seraWalker?.FaceToward(LuPosition);
 
         // 루는 세라가 들어와 설 때까지 정면을 보고 있다가, 고개만 돌린다.
@@ -486,7 +498,7 @@ public class BadEndingDirector : MonoBehaviour
 
         // 한번 바라보며 웃고 — 부엌으로 들어간다.
         yield return new WaitForSecondsRealtime(0.5f);
-        if (_seraWalker != null) yield return _seraWalker.WalkTo(seraKitchenPoint, walkSpeed);
+        if (_seraWalker != null) yield return _seraWalker.WalkTo(seraKitchenPoint, MovementBeats.SeraCutsceneWalkSpeed);
         _seraWalker?.Face(Vector2.up);              // 싱크대를 향한다 — 저녁을 준비한다
         yield return WaitBeat();
     }
@@ -504,6 +516,9 @@ public class BadEndingDirector : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.4f);
         yield return WalkLu(luLeaveSofaPoint);
         yield return FadeOut();
+
+        // 암전 속에서 끈다. BE#01-c 는 b 의 고정 구도를 그대로 잇기 때문에 그 사이에 끄면 빛이 툭 꺼져 보인다.
+        SetLivingLight(false);
 
         // 루의 방. 부엌에서 저녁을 만드는 소리(멀리) → 정적.
         HideSera();
@@ -753,6 +768,7 @@ public class BadEndingDirector : MonoBehaviour
         {
             livingLight.intensity          = _origLightIntensity;
             livingLight.transform.rotation = _origLightRotation;
+            SetLivingLight(false);
         }
 
         if (ambientLight != null)
@@ -794,6 +810,9 @@ public class BadEndingDirector : MonoBehaviour
     {
         if (spawn == null) return;
         SetLuPosition(spawn.position);
+        // ⚠ 2026-11-01: 카메라 방 경계도 새 자리에 맞춘다(방 안 지점이면 그 방, 아니면 푼다). 시간이 끝난 순간 루가
+        //   루의 방에 있으면 경계가 그대로 남아 BE#01 내내 카메라가 루의 방에 묶였다(배치 실측 — 이벤트 가림과 겹쳐 화면이 검었다).
+        BindRoomBound(spawn);
         // 고정이 걸려 있으면 푼 뒤 스냅한다 — 새 자리에서 다시 고정한다(호출부).
         CameraDirector.Instance?.Track();
         // 스냅하지 않으면 카메라가 이전 자리에서 새 자리까지 부드럽게 따라오는 것이 그대로 보인다.
@@ -865,11 +884,28 @@ public class BadEndingDirector : MonoBehaviour
         if (anim != null) anim.SetBool("isRun", false);
     }
 
-    /// <summary>방 안 지점이면 그 방 경계로 카메라를 묶는다(RoomTransfer 가 지점에 붙어 있다).</summary>
+    /// <summary>
+    /// 방 안 지점이면 그 방에 들어가 경계로 카메라를 묶고, 방 밖이면 지금 방에서 나간다.
+    /// ⚠ 2026-11-02 직접 플레이: BE#01-d 첫 컷(루의 방)에서 방이 회색 판과 선 하나로만 보였다. 카메라 경계만 옮기고 방에
+    ///   「들어가지」 않아 방 밖에서 방을 가리는 덮개(<see cref="RoomTransfer.roomCover"/>)가 켜진 채였다(배치 실측 — 화면 95% 가 덮개 색).
+    ///   방은 지점의 부모가 아니라 방 경계로 찾는다 — 침대 자리(루 침대/BedLiePoint)는 RoomTransfer 아래가 아니다.
+    /// </summary>
     void BindRoomBound(Transform spawn)
     {
         if (spawn == null) return;
         var room = spawn.GetComponentInParent<RoomTransfer>();
+        if (room == null || room.roomBound == null) room = RoomTransfer.FindRoomAt(spawn.position);
+        if (room != null && room.roomBound != null)
+        {
+            // 이미 그 방이어도 부른다 — CurrentRoom 은 그대로인데 덮개만 닫힌 경우가 있다
+            //   (KitchenTriggerCutscene 이 CurrentRoom 을 비우지 않고 ExitRoom() 만 부른다 · 배치 실측 침대 경로).
+            room.EnterRoom();   // 덮개를 연다 · 다른 방이었으면 그 방은 닫는다
+        }
+        else
+        {
+            RoomTransfer.LeaveCurrent();
+            room = null;
+        }
         CameraFollow.Instance?.SetBound(room != null ? room.roomBound : null, snap: true);
     }
 

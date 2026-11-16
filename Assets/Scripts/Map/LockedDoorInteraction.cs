@@ -85,11 +85,44 @@ public class LockedDoorInteraction : MonoBehaviour
     {
         // 열어 두었던 통로(다락방 RoomTransfer 등)를 닫고 문을 되돌린다.
         foreach (var obj in objectsToEnable)
-            if (obj != null) obj.SetActive(false);
+            SetSealTarget(obj, false);
         foreach (var obj in objectsToDisable)
             if (obj != null) obj.SetActive(true);
 
         Dbg.Log("[탈출압박] 다락방 문 잠금 — 대사 없음 (C-14-2-3)");
+    }
+
+    // 봉인으로 끈 자식들 — 풀 때 이것만 되돌린다.
+    readonly System.Collections.Generic.List<GameObject> _sealedChildren = new System.Collections.Generic.List<GameObject>();
+
+    /// <summary>
+    /// 봉인 대상 하나를 켜고 끈다. 이 문을 품은 루트(씬의 `다락방`)는 루트째 끄지 않는다 —
+    /// 2026-11-01: 루트째 꺼서 복도의 다락방 문 그림 · 덮개까지 사라졌다(다락방에 다녀온 뒤 복도 왼끝에 벽도 문도 안 보임 · 사용자 직접 플레이).
+    /// 문이 든 갈래만 남기고 나머지 자식(다락방 안)만 끈다. 되돌아가는 통로(계단 텔레포트)는 따로 목록에 있어 함께 꺼진다.
+    /// </summary>
+    void SetSealTarget(GameObject obj, bool active)
+    {
+        if (obj == null) return;
+        if (obj.transform != transform && transform.IsChildOf(obj.transform))
+        {
+            if (!active)
+            {
+                foreach (Transform child in obj.transform)
+                {
+                    if (transform.IsChildOf(child) || !child.gameObject.activeSelf) continue;
+                    child.gameObject.SetActive(false);
+                    _sealedChildren.Add(child.gameObject);
+                }
+            }
+            else
+            {
+                foreach (var go in _sealedChildren) if (go != null) go.SetActive(true);
+                _sealedChildren.Clear();
+                obj.SetActive(true);
+            }
+            return;
+        }
+        obj.SetActive(active);
     }
 
     /// <summary>
@@ -129,7 +162,7 @@ public class LockedDoorInteraction : MonoBehaviour
 
         if (!_unlocked) return;   // 애초에 열린 적이 없으면 되돌릴 것도 없다
         foreach (var obj in objectsToEnable)
-            if (obj != null) obj.SetActive(true);
+            SetSealTarget(obj, true);
         foreach (var obj in objectsToDisable)
             if (obj != null) obj.SetActive(false);
     }

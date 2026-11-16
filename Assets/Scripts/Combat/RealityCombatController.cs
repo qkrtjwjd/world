@@ -35,8 +35,6 @@ public class RealityCombatController : MonoBehaviour
     public float traumaOnHit = 1f;
     [Tooltip("적 처치 시 증가할 트라우마")]
     public float traumaOnKill = 5f;
-    [Tooltip("전투 행동 시 감소할 인형화 수치")]
-    public float puppetReductionOnCombat = 2f;
 
     [Header("■ 시각 효과")]
     [Tooltip("일반 타격 이펙트")]
@@ -181,7 +179,6 @@ public class RealityCombatController : MonoBehaviour
 
         // ── 스탯 영향 ──
         PlayerStats.Instance?.AddTrauma(traumaOnHit);
-        PlayerStats.Instance?.ReducePuppetization(puppetReductionOnCombat);
 
         // ── 이펙트 ──
         GameObject fx = isWeak ? critEffect : hitEffect;

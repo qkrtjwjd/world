@@ -226,6 +226,7 @@ public class YarnCommandBridge : MonoBehaviour
     // ── 대사 진행 입력 ────────────────────────────────────────────────────
     private void Update()
     {
+        KeepOptionSelection();
         if (dialogueRunner == null || !dialogueRunner.IsDialogueRunning) return;
 
         // 로그/설정/거래 패널이 열려 있으면 패널 위 클릭·키 입력이 대사를 진행시키지 않게 차단
@@ -235,11 +236,92 @@ public class YarnCommandBridge : MonoBehaviour
             ? SettingsManager.Instance.keyDialogueSkip
             : KeyCode.Space;
 
-        if (Input.GetKeyDown(key) || Input.GetMouseButtonDown(0))
+        // 선택지 — 대사 넘김 키로도 고른다(2026-11-01 직접 플레이: Enter 로만 골라졌다).
+        //   정본(C · F)에 선택지 입력 규정이 없어 대사를 넘기는 입력(스킵 키 · 좌클릭)과 같게 맞춘다.
+        //   Enter 는 UI 입력 모듈(InputSystemUIInputModule)의 Submit 이, 좌클릭은 항목의 OnPointerClick 이 맡는다 —
+        //   여기서 Enter · 클릭을 다시 보내면 한 번 더 골라져 「Dialogue wasn't waiting for a selection」 예외가 난다.
+        if (key != KeyCode.Return && key != KeyCode.KeypadEnter && key != KeyCode.Mouse0
+            && KeyInput.GetKeyDown(key) && TrySubmitSelectedOption())
+            return;
+        //   좌클릭은 UI 입력 모듈이 항목의 OnPointerClick 으로 보낸다. 레거시 마우스로도 받는다 — 클릭 자리를 같은 UI 레이캐스트로 보고
+        //   맨 위가 선택지 항목이면 그 항목을 고른다. ⚠ 2026-11-06 원인: Canvas.prefab RealitySildePanel(화면 전체 · 투명 · 부모 그룹 무시)이
+        //   같은 정렬값 0 인 Dialogue 위에 오면 클릭을 먹었다. 위아래는 캔버스 렌더 순서라 실행마다 갈렸다 → 패널의 blocksRaycasts 를 껐다.
+        //   두 경로가 함께 들어와도 OptionItem 이 한 번만 결정한다(hasSubmittedOptionSelection).
+        if (Input.GetMouseButtonDown(0) && TrySelectOptionAt(Input.mousePosition))
+            return;
+
+        if (KeyInput.GetKeyDown(key) || Input.GetMouseButtonDown(0))
         {
             dialogueRunner.RequestHurryUpLine();
             dialogueRunner.RequestNextLine();
         }
+    }
+
+    /// <summary>지금 고를 수 있는 선택지 항목(위에서 아래 순서). 나타나는 · 사라지는 페이드 중에는 없다 — 대사를 넘긴 클릭이 그 자리 항목을 고르면 안 된다.</summary>
+    private static List<OptionItem> ActiveOptionItems()
+    {
+        var items = new List<OptionItem>();
+        foreach (var it in Object.FindObjectsByType<OptionItem>(FindObjectsSortMode.None))
+        {
+            var group = it.GetComponentInParent<CanvasGroup>();
+            if (it.isActiveAndEnabled && it.interactable && (group == null || group.interactable)) items.Add(it);
+        }
+        items.Sort((a, b) => a.transform.GetSiblingIndex().CompareTo(b.transform.GetSiblingIndex()));
+        return items;
+    }
+
+    /// <summary>
+    /// 화면 강조와 EventSystem 선택을 같게 유지한다(2026-11-06 직접 플레이 · 배치 실측).
+    ///   강조는 항목의 OnSelect/OnDeselect 로만 바뀐다. 그런데 선택지가 끝나도 EventSystem 은 꺼진 항목을 선택으로 들고 있어서,
+    ///   같은 항목이 재사용되는 다음 선택지에서는 Select() 가 「이미 선택됨」으로 끝나 강조 없이 숨은 선택만 남았다.
+    ///   → 꺼진 항목의 선택은 바로 비운다. 선택지가 떠 있는데 바탕 클릭으로 선택이 비면 첫 항목을 다시 강조한다.
+    /// </summary>
+    private void KeepOptionSelection()
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es == null) return;
+        var cur = es.currentSelectedGameObject;
+        if (cur != null && !cur.activeInHierarchy && cur.GetComponent<OptionItem>() != null)
+        {
+            es.SetSelectedGameObject(null);
+            cur = null;
+        }
+        if (cur != null || es.alreadySelecting) return;
+        if (dialogueRunner == null || !dialogueRunner.IsDialogueRunning) return;
+        var items = ActiveOptionItems();
+        if (items.Count > 0) items[0].Select();
+    }
+
+    /// <summary>선택지가 떠 있으면 화면에 강조된 항목(= EventSystem 선택)을 결정한다.</summary>
+    private static bool TrySubmitSelectedOption()
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es == null) return false;
+        var items = ActiveOptionItems();
+        if (items.Count == 0) return false;
+        var sel = es.currentSelectedGameObject != null ? es.currentSelectedGameObject.GetComponent<OptionItem>() : null;
+        Dbg.Log($"[선택지] 스킵 키 · 지금 선택 {(sel != null ? sel.transform.GetSiblingIndex().ToString() : "없음")}");
+        // 강조된 항목이 없으면 고르지 않는다 — 다음 프레임에 KeepOptionSelection 이 강조를 되살린다(안 보이는 항목이 결정되지 않게).
+        if (sel == null || !items.Contains(sel)) return true;
+        UnityEngine.EventSystems.ExecuteEvents.Execute(sel.gameObject, new UnityEngine.EventSystems.BaseEventData(es),
+            UnityEngine.EventSystems.ExecuteEvents.submitHandler);
+        return true;
+    }
+
+    /// <summary>화면 좌표가 선택지 항목 위면 그 항목을 고른다. 검증 드라이버도 이 함수로 클릭 판정을 본다.</summary>
+    public static bool TrySelectOptionAt(Vector2 screenPos)
+    {
+        var es = UnityEngine.EventSystems.EventSystem.current;
+        if (es == null) return false;
+        var items = ActiveOptionItems();
+        if (items.Count == 0) return false;
+        var hits = new List<UnityEngine.EventSystems.RaycastResult>();
+        es.RaycastAll(new UnityEngine.EventSystems.PointerEventData(es) { position = screenPos }, hits);
+        var item = hits.Count > 0 ? hits[0].gameObject.GetComponentInParent<OptionItem>() : null;
+        Dbg.Log($"[선택지] 클릭 {screenPos} 맞은 수 {hits.Count} 맨 위 {(hits.Count > 0 ? hits[0].gameObject.name + " @" + hits[0].module?.name : "없음")} · 항목 {(item != null ? $"{item.transform.GetSiblingIndex()} IsInteractable={item.IsInteractable()}" : "아님")}");
+        if (item == null || !items.Contains(item)) return false;
+        item.InvokeOptionSelected();
+        return true;
     }
 
     // ── 언어 설정 ─────────────────────────────────────────────────────────
@@ -729,7 +811,8 @@ public class YarnCommandBridge : MonoBehaviour
             bool isLu = string.IsNullOrWhiteSpace(character)
                      || character == PlayerIdentity.Name
                      || character == "루" || character == "루독백";
-            if (!isLu) BattleCompanionUI.Instance?.SetPortrait(sprite);
+            if (isLu) BattleCompanionUI.Instance?.SetPlayerPortrait(sprite);
+            else      BattleCompanionUI.Instance?.SetPortrait(sprite);
             yield break;
         }
 

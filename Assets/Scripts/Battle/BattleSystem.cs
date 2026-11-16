@@ -728,10 +728,7 @@ public class BattleSystem : MonoBehaviour
                     return;
                 }
 
-                // 프롬프트는 플레이어가 고르는 내내 떠 있어야 한다 — 휘발시키지 않는다
-                ShowPrompt("battle.player_turn_prompt",
-                           $"{cur.unitName}의 턴: 무엇을 할까?", cur.unitName);
-                ShowMainMenu();
+                StartCoroutine(ShowTurnMenu(cur));
                 return;
             }
             _currentUnitIndex++;
@@ -739,6 +736,22 @@ public class BattleSystem : MonoBehaviour
         State = BattleState.ENEMYTURN;
         BattleEvents.RaiseTurnStarted(_enemyUnit);
         StartCoroutine(EnemyTurn());
+    }
+
+    /// <summary>
+    /// 대사가 끝난 뒤에 메뉴를 띄운다. 2026-11-07 직접 플레이: S#17 첫 턴은 쿠루 대사가 남은 채 메뉴가 먼저 떠서,
+    /// 「행동」 첫 클릭이 남은 대사를 넘기는 데 쓰이고 두 번째에야 열렸다(대사 중 입력은 InputBlocked 가 막는다).
+    /// </summary>
+    IEnumerator ShowTurnMenu(Unit cur)
+    {
+        SetPanelsActive(false, false, false);
+        while (InputBlocked) yield return null;
+        if (State != BattleState.PLAYERTURN || _isBattleEnding) yield break;
+
+        // 프롬프트는 플레이어가 고르는 내내 떠 있어야 한다 — 휘발시키지 않는다
+        ShowPrompt("battle.player_turn_prompt",
+                   $"{cur.unitName}의 턴: 무엇을 할까?", cur.unitName);
+        ShowMainMenu();
     }
 
     IEnumerator SkipStunnedTurn(Unit cur)
@@ -1543,6 +1556,7 @@ public class BattleSystem : MonoBehaviour
             Time.timeScale = 1f;
 
             BattleDeathScreen.Show();
+            DestroyBattleEnemy();
             Destroy(gameObject.transform.root.gameObject);
             yield break;
         }
@@ -1556,12 +1570,13 @@ public class BattleSystem : MonoBehaviour
         {
             GameState.RegisterDefeatedEnemy(EncounterManager.currentEnemyID);
 
-            // 숲 전투는 인형화가 데모 고정값(±2)이라 여기서 굴리지 않는다 (F-2-6 ※).
-            // C-3-2 의 범위값을 데모에서 굴리지 말라는 조항이며, 값은 호출자가 준다.
+            // 숲 전투는 BattleTutorialDirector 가 같은 값을 지급한다. 타격 중에는 움직이지 않고 적 1마리의 결과마다 한 번이다
+            //   (F-2-6 · 2026-11-09). 이 전투는 적이 _enemyUnit 1마리라 전투 끝에 한 번이다.
+            // 몰살 +1 · 불살 −1 — 숲 안팎이 같다(C-2-2 ※ · F-2-6 · 2026-11-07 사용자 결정).
             if (!useFixedOutcome)
             {
-                // 공감 승리는 살해가 아니므로 인형화 페널티 절반만 적용
-                BattleServices.PlayerStats?.AddPuppetizationOnKill(_wonByEmpathy ? 0.5f : 1f);
+                if (_wonByEmpathy) BattleServices.PlayerStats?.ReducePuppetizationOnSpare();
+                else               BattleServices.PlayerStats?.AddPuppetizationOnKill();
             }
 
             // 경험치 — 공감 승리는 평화 루트 장려로 +20% 보너스
@@ -1622,7 +1637,20 @@ public class BattleSystem : MonoBehaviour
         // 2026-08-27 — 현실 전용 씬(DarkReality)을 폐기하면서, 현실씬 위 오버레이 턴제에서
         // 환상 맵으로 되돌리던 분기를 함께 제거했다. 현실/환상은 이제 한 씬 안에서 F키로 오간다.
 
+        DestroyBattleEnemy();
         Destroy(gameObject.transform.root.gameObject);
+    }
+
+    /// <summary>
+    /// 전투용 적 복제본을 치운다. 씬 루트에 두기 때문에(<see cref="SpawnUnit"/>) BattleUI 를 파괴해도 남는다.
+    /// 2026-11-06: 정화 뒤 3배 크기 늑대가 콜라이더까지 켜진 채 맵에 남았다(배치 실측).
+    /// 액션 전환(<see cref="ForceSwitchToHackSlash"/>)은 이 경로를 지나지 않는다.
+    /// </summary>
+    void DestroyBattleEnemy()
+    {
+        if (_enemyUnit == null) return;
+        Destroy(_enemyUnit.gameObject);
+        _enemyUnit = null;
     }
 
     // ════════════════════════════════════════

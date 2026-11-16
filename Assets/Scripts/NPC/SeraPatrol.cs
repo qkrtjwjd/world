@@ -9,9 +9,13 @@ using UnityEngine;
 /// 세라는 루를 쫓지 않는다. 결계를 구역별로 점검하러 나와 있을 뿐이다.
 /// 구역을 하나씩 돌며, 머무는 동안 그 구역이 위험 구역이 된다. 집으로 돌아가지 않는 무한 루프다.
 ///
-/// 구역: 광장(가장 오래) · 빵집 앞 · 상점 · 마을 출구.
-/// ※ 꽃집은 순찰 대상이 아니다 — 아모는 이미 완성된 상태라 점검할 이유가 없다.
-///   결과적으로 마을의 유일한 안전 구역이 되며, 그 이유 자체가 연출이다.
+/// 구역: 광장(가장 오래) · 빵집 앞 · 미정 구역(옛 「상점」 · 우물가 보류) · 마을 출구.
+/// ※ 꽃집은 머무는 구역이 아니다. 2026-11-09 마을 평면도 v1.1 10-1: 세라는 꽃집 앞을 <b>지나가되 멈추지 않고</b>
+///   아모와 눈을 마주치지 않는다(D 15-C). 꽃집은 더 이상 안전 구역이 아니다 — 시야 판정이 그대로 걸린다.
+///
+/// 걸음(v1.1 10-1 · 10-2 ④): 1회차는 구역 사이 이동 합계가 <see cref="roundMoveSeconds"/>(20초)가 되는 일정한 속도로 걷는다.
+///   1회차 종료 예고 뒤부터 라운드마다 <see cref="roundSpeedSteps"/> 한 단계씩 빨라지고 마지막 값에서 멈춘다.
+///   뛰지 않는다(D-6 ③ — 걷기 그림 그대로). 체류 시간은 바꾸지 않는다. 라운드가 1로 돌아가면(BE#02 복귀) 속도도 1회차로 돌아간다.
 /// </summary>
 public class SeraPatrol : MonoBehaviour
 {
@@ -39,13 +43,67 @@ public class SeraPatrol : MonoBehaviour
 
     public static SeraPatrol Instance { get; private set; }
 
-    [Header("순찰 구역 (꽃집은 넣지 않는다)")]
+    [Header("순찰 구역 (꽃집은 머무는 구역이 아니다 — 지나가는 길에 경유점으로만)")]
     public PatrolZone[] zones;
 
     [Header("이동")]
-    [Tooltip("구역 간 이동 시간(초). F-6 초안값 5초. " +
-             "세라는 걸어서 접근한다 — 뛰지 않고, 발각 후에도 같은 속도다(D-2 15-A).")]
+    [Tooltip("⛔ 2026-11-09 부터 쓰지 않는다 — 구간마다 같은 시간이 아니라 일정한 속도로 걷는다(roundMoveSeconds). 직렬화 값 때문에 남긴다.")]
     public float moveDuration = 5f;
+    [Tooltip("1회차에 구역 사이를 걷는 시간의 합(초). F-6 초안 「이동 5×4 = 20」 · 마을 평면도 v1.1 10-2 ④ 「1회차 걸음 속도로 이동 합계 20초」.\n" +
+             "구역 사이 거리가 달라도 속도는 하나다 — 먼 구간은 오래, 가까운 구간은 짧게 걸린다.")]
+    public float roundMoveSeconds = 20f;
+    [Tooltip("라운드별 걸음 배율. [0] = 1회차, [1] = 2회차 … 마지막 값에서 멈춘다(상한). 체류 시간은 안 바뀐다.\n" +
+             "초안값(2026-11-09 · 마을 평면도 v1.1 10-1): 1.0 → 1.15 → 1.3 상한. 뛰지 않는다(D-6 ③).")]
+    public float[] roundSpeedSteps = { 1f, 1.15f, 1.3f };
+
+    /// <summary>지금 라운드의 걸음 배율.</summary>
+    public float SpeedMultiplier
+    {
+        get
+        {
+            if (roundSpeedSteps == null || roundSpeedSteps.Length == 0) return 1f;
+            int i = Mathf.Clamp(RoundNumber - 1, 0, roundSpeedSteps.Length - 1);
+            return Mathf.Max(0.01f, roundSpeedSteps[i]);
+        }
+    }
+
+    /// <summary>1회차 걸음 속도(유닛/초). 한 바퀴 길이 ÷ <see cref="roundMoveSeconds"/>.</summary>
+    public float BaseWalkSpeed
+    {
+        get
+        {
+            float len = RouteLength();
+            return len > 0.0001f && roundMoveSeconds > 0.0001f ? len / roundMoveSeconds : 1f;
+        }
+    }
+
+    /// <summary>광장 → … → 마지막 구역 → 광장 한 바퀴의 길이(경유점 포함).</summary>
+    public float RouteLength()
+    {
+        if (zones == null || zones.Length == 0) return 0f;
+        float total = 0f;
+        Vector3? prev = null;
+        // 마지막 구역에서 시작해 한 바퀴 돈다 — 광장으로 들어오는 구간까지 센다.
+        for (int k = 0; k <= zones.Length; k++)
+        {
+            var z = zones[(k + zones.Length - 1) % zones.Length];
+            if (z?.point == null) continue;
+            if (prev != null && k > 0)
+                foreach (var p in LegPoints(z)) { total += Vector3.Distance(prev.Value, p); prev = p; }
+            prev = z.point.position;
+        }
+        return total;
+    }
+
+    static List<Vector3> LegPoints(PatrolZone zone)
+    {
+        var legs = new List<Vector3>();
+        if (zone.waypoints != null)
+            foreach (var w in zone.waypoints)
+                if (w != null) legs.Add(w.position);
+        legs.Add(zone.point.position);
+        return legs;
+    }
 
     // 2026-09-27 사용자 결정: 마을 첫 진입에서 세라는 「남쪽으로 걸어가는 중」이다(D 586 — 집에서 나온 루가 남쪽으로
     //   걸어가는 세라의 뒷모습을 보는 첫 마주침). 광장에서 서 있는 채로 시작하면 루가 몇 초 만에 광장에 닿아 솔이 없는
@@ -74,17 +132,17 @@ public class SeraPatrol : MonoBehaviour
     public static event Action<int> OnRoundCompleted;
 
     /// <summary>
-    /// 순찰 1라운드에 걸리는 시간(초). F-6 초안값은 110초다
-    /// (광장 30 + 빵집 20 + 상점 20 + 출구 20 + 이동 5×4).
+    /// 순찰 1라운드(1회차 걸음)에 걸리는 시간(초). F-6 초안값은 110초다
+    /// (광장 30 + 빵집 20 + 미정 구역 20 + 출구 20 + 이동 합계 20).
     /// </summary>
     public float RoundSeconds
     {
         get
         {
             if (zones == null) return 0f;
-            float total = 0f;
+            float total = Mathf.Max(0f, roundMoveSeconds);
             foreach (var z in zones)
-                if (z != null) total += Mathf.Max(0f, z.dwellSeconds) + Mathf.Max(0f, moveDuration);
+                if (z != null) total += Mathf.Max(0f, z.dwellSeconds);
             return total;
         }
     }
@@ -126,10 +184,10 @@ public class SeraPatrol : MonoBehaviour
             return;
         }
 
-        // 1라운드 길이는 엄폐물 소실 속도를 정하는 값이라 어긋나면 난도가 통째로 흔들린다.
+        // 1라운드 길이는 걸음이 빨라지는 박자를 정하는 값이라 어긋나면 난도가 통째로 흔들린다.
         if (Mathf.Abs(RoundSeconds - 110f) > 0.5f)
             Debug.LogWarning($"[SeraPatrol] 순찰 1라운드가 {RoundSeconds:F1}초입니다. " +
-                             "F-6 초안값은 110초(광장 30 + 나머지 20×3 + 이동 5×4)입니다.");
+                             "F-6 초안값은 110초(광장 30 + 나머지 20×3 + 이동 합계 20)입니다.");
 
         // VillagePatrolController.Start 가 먼저 돌아 순찰을 세웠으면(첫 진입 · 되감기) 그대로 둔다.
         // 여기서 다시 광장으로 세우면 첫 진입의 「남쪽으로 걸어가는 중」이 지워진다.
@@ -267,8 +325,8 @@ public class SeraPatrol : MonoBehaviour
     /// <summary>
     /// 구역까지 경유점을 거쳐 이동합니다. 경유점이 없으면 직선입니다.
     ///
-    /// ⚠ 구간 전체가 <see cref="moveDuration"/> 안에 끝난다 (F-6 「구역 간 이동 5초」).
-    ///   경유점마다 5초씩 쓰면 라운드가 110초에서 벗어난다. 거리에 비례해 나눠 쓴다.
+    /// 걸음은 일정한 속도다 — <see cref="BaseWalkSpeed"/>(1회차) × <see cref="SpeedMultiplier"/>(라운드).
+    ///   1회차 한 바퀴의 이동 합계가 <see cref="roundMoveSeconds"/> 가 되도록 속도를 거리에서 구한다.
     /// </summary>
     IEnumerator MoveVia(PatrolZone zone)
     {
@@ -281,28 +339,17 @@ public class SeraPatrol : MonoBehaviour
             yield break;
         }
 
-        var legs = new List<Vector3>();
-        if (zone.waypoints != null)
-            foreach (var w in zone.waypoints)
-                if (w != null) legs.Add(w.position);
-        legs.Add(zone.point.position);
+        var legs = LegPoints(zone);
+        float speed = BaseWalkSpeed * SpeedMultiplier;
 
-        // 구간별 거리로 시간을 배분한다.
-        float total = 0f;
         Vector3 from = transform.position;
-        var lengths = new float[legs.Count];
-        for (int i = 0; i < legs.Count; i++)
+        foreach (var p in legs)
         {
-            lengths[i] = Vector3.Distance(from, legs[i]);
-            total += lengths[i];
-            from = legs[i];
+            float seconds = Vector3.Distance(from, p) / Mathf.Max(0.01f, speed);
+            yield return MoveTo(p, seconds);
+            from = p;
         }
-
-        for (int i = 0; i < legs.Count; i++)
-        {
-            float share = total > 0.0001f ? moveDuration * (lengths[i] / total) : 0f;
-            yield return MoveTo(legs[i], share);
-        }
+        Dbg.Log($"[마을순찰] {RoundNumber}회차 · {zone.name} 도착 · 걸음 ×{SpeedMultiplier:0.##} ({speed:0.00}유닛/초) · t={Time.time:0.0}");
     }
 
     IEnumerator MoveTo(Vector3 target) => MoveTo(target, moveDuration);

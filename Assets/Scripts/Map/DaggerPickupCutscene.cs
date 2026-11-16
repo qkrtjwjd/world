@@ -65,6 +65,7 @@ public class DaggerPickupCutscene : MonoBehaviour
     IEnumerator PlayCutscene()
     {
         var ctrl = YarnDialogue.LockPlayer();
+        RoomMaskController.BeginEvent();   // S#12 — 이벤트 동안 그 방 밖을 가린다(RoomMaskController)
 
         // ── 단검 획득 ────────────────────────────────────────
         if (daggerItem != null)
@@ -111,6 +112,7 @@ public class DaggerPickupCutscene : MonoBehaviour
         HintManager.ShowHint("dagger_filter",
             $"단검을 뽑으면 진짜가 보입니다. [{SettingsManager.Instance?.keyDagger ?? KeyCode.F}]", 5f);
 
+        RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
     }
 }

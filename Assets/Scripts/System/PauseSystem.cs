@@ -1,20 +1,16 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class PauseSystem : MonoBehaviour
 {
     [Header("패널 연결")]
-    public GameObject pauseMenuPanel;
     public GameObject inventoryPanel;
     public GameObject journalPanel;
     public GameObject savePanel;
     public GameObject loadPanel;
 
-    [Header("스탯 바 (일시정지·인벤토리에서만 표시)")]
+    [Header("스탯 바 (인벤토리에서만 표시)")]
     public GameObject hpBar;
     public GameObject mentalBar;
-
-    private bool _isPaused = false;
 
     void Start()
     {
@@ -55,7 +51,7 @@ public class PauseSystem : MonoBehaviour
         if (Input.GetKeyDown(inventoryKey))
         {
             if (!YarnDialogue.IsRunning && HudCanvas.CurrentShown)   // 컷신으로 HUD 가 숨은 동안에는 열지 않는다(예전엔 HUD 루트가 꺼져 있었다)
-                if (!IsActive(pauseMenuPanel) && !DialogueLogUI.IsOpen)
+                if (!DialogueLogUI.IsOpen)
                     ToggleInventory();
             return;
         }
@@ -77,31 +73,20 @@ public class PauseSystem : MonoBehaviour
             return;
         }
 
-        // 저널(자동 생성 UI)이 열려 있으면 먼저 닫기 — 일시정지 중이었으면 메인 메뉴로 복귀
+        // 저널(자동 생성 UI)이 열려 있으면 먼저 닫기
         if (JournalUI.IsOpen)
         {
             JournalUI.Hide();
-            if (_isPaused) OpenMainMenu();
             return;
         }
 
         if (IsSubPanelOpen)
         {
-            // 서브 패널이 열려있을 때
-            // - 일시정지 상태에서 열었으면 → 메인 메뉴로 뒤로가기
-            // - 게임 중에 열었으면 → 완전히 닫기
-            if (_isPaused) OpenMainMenu();
-            else           ResumeGame();
-        }
-        else if (_isPaused)
-        {
             ResumeGame();
         }
         else if (Input.GetKeyDown(pauseKey))
         {
-            // F-8-1: ESC 진입점은 MainMenuUI 로 옮겼다.
-            // 진입 가드(전투·컷씬·대화·90초 압박)는 MainMenuUI.CanOpen() 이 판정한다.
-            // 아래 PauseGame()/OpenMainMenu() 등 기존 API 와 씬 버튼 배선은 그대로 살아 있다.
+            // ESC 메뉴는 MainMenuUI(아이템 · 쪽지 · 설정 · 그만두기)다. 진입 가드는 MainMenuUI.CanOpen() 이 판정한다.
             MainMenuUI.Show();
         }
     }
@@ -113,7 +98,6 @@ public class PauseSystem : MonoBehaviour
     {
         CloseAll();
         Time.timeScale = 1f;
-        _isPaused      = false;
 
         // 대화 중이 아닐 때 플레이어 이동 잠금 해제 (도메인 리로드 대비)
         if (!YarnDialogue.IsRunning)
@@ -123,28 +107,18 @@ public class PauseSystem : MonoBehaviour
         }
     }
 
-    public void PauseGame()
-    {
-        SetOnly(pauseMenuPanel);
-        Time.timeScale = 0f;
-        _isPaused      = true;
-    }
-
-    public void GoToMainMenu()
-    {
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneNames.Title);
-    }
-
     // ─────────────────────────────────────────────
     //  패널 전환 (인스펙터 버튼 / 코드 양쪽에서 호출 가능)
     // ─────────────────────────────────────────────
-    public void OpenMainMenu()   => SetOnly(pauseMenuPanel);
+    /// <summary>
+    /// 서브 패널의 X(「BackToMenuButton」)가 부른다. 게임으로 돌아간다 — 취소 키와 같다.
+    /// D-4-1 「슬롯 선택에서 취소하면 저장 없이 같은 마무리 동작으로 끝난다」. 옛 일시정지 메뉴는 2026-11-06 걷어냈다.
+    /// </summary>
+    public void OpenMainMenu() => ResumeGame();
 
     public void OpenInventory()
     {
-        // 일시정지 메뉴를 거치지 않고 직접 열 때 timeScale 정상화
-        if (!_isPaused) Time.timeScale = 1f;
+        Time.timeScale = 1f;
         SetOnly(inventoryPanel);
     }
 
@@ -174,20 +148,21 @@ public class PauseSystem : MonoBehaviour
     /// <summary>target 만 켜고 나머지는 모두 끕니다.</summary>
     void SetOnly(GameObject target)
     {
-        SetActive(pauseMenuPanel, pauseMenuPanel == target);
         SetActive(inventoryPanel, inventoryPanel == target);
         SetActive(journalPanel,   journalPanel   == target);
         SetActive(savePanel,      savePanel      == target);
         SetActive(loadPanel,      loadPanel      == target);
 
-        bool showStats = target == pauseMenuPanel || target == inventoryPanel;
+        bool showStats = target == inventoryPanel;
         SetActive(hpBar,     showStats);
         SetActive(mentalBar, showStats);
+
+        // 저장 · 불러오기 패널의 X 가 목표 상자와 겹친다(2026-11-06). 패널이 떠 있는 동안만 가린다.
+        ObjectiveManager.Instance?.SetCoveredByPanel(target != null && (target == savePanel || target == loadPanel));
     }
 
     void CloseAll()
     {
-        SetActive(pauseMenuPanel, false);
         SetActive(inventoryPanel, false);
         SetActive(journalPanel,   false);
         SetActive(savePanel,      false);
@@ -197,6 +172,7 @@ public class PauseSystem : MonoBehaviour
         SetActive(hpBar,     false);
         SetActive(mentalBar, false);
         ItemDetailUI.Instance?.Hide();
+        ObjectiveManager.Instance?.SetCoveredByPanel(false);
     }
 
     static void SetActive(GameObject go, bool active)

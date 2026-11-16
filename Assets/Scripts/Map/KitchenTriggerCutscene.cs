@@ -59,6 +59,10 @@ public class KitchenTriggerCutscene : MonoBehaviour
     [Header("S#04G — 마당인데요")]
     public string yarnNode_S4G_Refuse  = "House_Yard_Refuse";
     public string yarnNode_S4G_Refuse2 = "House_Yard_Refuse2";
+    [Tooltip("S#04G [FILTER] 환상(F) → 빛 과다(D 251). 장면 동안 맵 위에 밝은 빛을 덧씌운다. 바닥이 Light2D 를 받지 않아 전역광으로는 " +
+             "화면이 변하지 않는다(실측). 정본에 수치 정의가 없어 우리가 정한 값이다 — 수동작업 4-3.")]
+    public float s4gOverlightAlpha = 0.18f;
+    public float s4gOverlightSeconds = 0.8f;
 
     [Header("S#04H — 한번만 더 와요")]
     public string yarnNode_S4H_Plea = "House_Window_Plea";
@@ -78,10 +82,20 @@ public class KitchenTriggerCutscene : MonoBehaviour
     [Tooltip("싱크대 앞. 설거지하는 자리(S#04F·G). 등을 보이고 선다.")]
     public Vector2 seraSinkPoint      = new Vector2(-3.20f, 1.65f);
     [Tooltip("거실 창문 앞. 꽃을 바라보고 잠금장치를 다시 잠그는 자리(S#04G · E-72-2).\n" +
-             "창문(x 6.85~7.95 · 거실 아래 벽) 가운데 바로 위다. 세라는 싱크대에서 여기까지 걸어온다(D S#04G).")]
+             "창문(x 2.09~5.77 · 거실 아래 벽) 가운데 바로 위다. 세라는 싱크대에서 여기까지 걸어온다(D S#04G).\n" +
+             "루가 창문 폭 안에 있으면 여기 대신 루 옆에 선다(seraWindowSideGap · SeraWindowSpot) — 이 점은 루가 폭 밖일 때 · y 줄로 쓴다.")]
     public Vector2 seraWindowPoint    = new Vector2(7.40f, -2.26f);
+    [Tooltip("S#04G 창가 — 루가 거실 창문 폭(kitchenWindowTrigger 콜라이더의 x 범위) 안에 있으면 세라는 창 가운데 대신 루 옆에 선다.\n" +
+             "창문 폭 안에서 루와 먼 쪽으로 이만큼(월드 유닛) 떨어진 자리. 루가 창 정중앙이면 싱크대 쪽에 선다(돌아갈 때 루를 가로지르지 않게).\n" +
+             "루가 창문 폭 밖이면 예전대로 seraWindowPoint. 2026-11-01 — 루가 창 가운데서 조사하면 세라가 루와 같은 자리에 섰다(직접 플레이).")]
+    public float   seraWindowSideGap  = 1f;
+    [Tooltip("창가 자리를 창문 끝에서 이만큼 안쪽까지만 둔다(세라 폭의 절반) — 세라가 창문 끝을 넘어 벽 앞에 서지 않게.")]
+    public float   seraWindowEdgeInset = 0.28f;
     [Tooltip("루에게 다가갈 때 루 앞에서 멈추는 거리(월드 유닛). 머리를 쓰다듬는 거리.")]
     public float   seraNearLuDistance = 0.6f;
+    [Tooltip("싱크대 · 창가로 갈 때 곧은 길이 루를 이만큼(월드 유닛)보다 가까이 지나가면, 먼저 루에게서 비켜선 뒤 간다.\n" +
+             "그림 높이(0.84)보다 조금 넓게 — 루 머리 위를 지나도 그림이 겹치지 않는다. 2026-11-01 — S#04G 루가 창 왼쪽 끝일 때 쓰다듬은 뒤 싱크대로 가며 루를 가로질렀다(배치 실측).")]
+    public float   seraPassLuClearance = 0.9f;
     [Tooltip("세라 걷는 속도(월드 유닛/초).")]
     public float   seraWalkSpeed      = 1.2f;
     [Tooltip("세라가 돌아가는 가구(식탁 · 의자). 콜라이더들을 감싼 사각형을 아래 여유만큼 넓혀 그 둘레로 걷는다.\n" +
@@ -107,6 +121,16 @@ public class KitchenTriggerCutscene : MonoBehaviour
     [Tooltip("AudioManager 프리팹 Sounds 배열에 동일 name으로 등록된 BGM 클립 이름 (category: BGM)")]
     public string bgmMusicBoxName = "music_box";
 
+    [Header("S#04A~B — 새소리 반복 (D-S#04A [SFX] · 초안값)")]
+    [Tooltip("AudioManager 등록 이름. 같은 마디가 되풀이되는 반복음(변주 없음). 파일이 아직 없다 — 등록되기 전에는 재생을 건너뛰고 로그만 남긴다(임시).")]
+    public string birdsongLoopName = "birdsong_loop";
+    [Tooltip("새소리 볼륨 배율(오르골보다 작게). 카테고리 볼륨에 곱한다. 초안 0.4.")]
+    [Range(0f, 1f)] public float birdsongVolume = 0.4f;
+
+    [Header("S#04B — 초인종 순간 정지 (D-S#04B [CAM] · 초안값)")]
+    [Tooltip("초인종 프레임부터 세라 · 루의 스프라이트 애니메이션을 그 그림에서 멈춰 두는 시간(초). 끝나면 기존 순서대로 진행한다.")]
+    public float doorbellFreezeSeconds = 0.8f;
+
     [Header("S#04B — 각설탕 오버레이")]
     [Tooltip("⛔ 폐기됨(2026-10-01) — 오버레이 공용 시스템(OverlayCut · house_overlay_sugarcube_palm)으로 옮겼다. 직렬화 값 때문에 필드만 남긴다.")]
     public Image sugarCubeCloseupImage;
@@ -124,6 +148,19 @@ public class KitchenTriggerCutscene : MonoBehaviour
     public Image doorGapLightImage;
     [Tooltip("들킬 뻔한 순간의 완전 무음 길이(초).")]
     public float heldBreathSilence = 1.5f;
+    [Tooltip("루의 방(문 안쪽 RoomSpawnPoint 의 RoomTransfer). 조작을 푼 뒤 루가 이 방에 들어서야 엿듣기 대사가 시작된다(D S#04C [CAM] 루의 방 전경 · 부엌은 보이지 않는다).\n" +
+             "2026-11-01 — 전에는 조작을 풀자마자 대사를 틀어 루가 부엌에 선 채로 엿들었다(사용자 직접 플레이).")]
+    public RoomTransfer luRoom;
+    [Tooltip("방 경계 안쪽으로 이만큼(월드 유닛) 들어와야 방에 들어선 것으로 본다. 문간에 걸친 채로 시작하지 않게.")]
+    public float luRoomEnterInset = 0.3f;
+    [Tooltip("S#04C 조작을 풀 때 띄우는 목표(D S#04C [UI]).")]
+    public string s4cObjectiveBody = "문틈에 귀를 대고 있으세요.";
+
+    [Header("S#04 — 부엌 · 거실 한 화면 (D S#04A · S#04F)")]
+    [Tooltip("부엌 · 거실을 감싼 카메라 경계(꺼 둔 BoxCollider2D — 크기만 읽는다). 화면보다 작아 그 가운데에 고정된다.\n" +
+             "식탁 · 현관 · 거실 창문 장면(S#04A · B · D 끝 · E · F · G)에 걸고, 루가 방으로 걸어가는 S#04C · S#04H 에서 푼다.\n" +
+             "2026-11-01 — 경계가 없어 카메라가 식탁의 루를 가운데에 두어 화면 왼쪽 절반이 집 밖이었다(사용자 직접 플레이).")]
+    public BoxCollider2D kitchenLivingBound;
 
     [Header("S#04D — 쪽지")]
     // 쪽지 표시는 House_Note 노드의 <<show_readable "kuru_note">> 가 맡는다 (ReadableOverlay · F-8-9).
@@ -148,14 +185,14 @@ public class KitchenTriggerCutscene : MonoBehaviour
     public float marshmallowCorruption = 2f;
 
     [Header("S#04F — 이동 범위 (E-72-2)")]
-    [Tooltip("아침 장면 동안 루의 이동을 부엌 · 거실로 묶는 벽(복도로 가는 통로를 막는다). 평소에는 꺼 둔다.\n" +
+    [Tooltip("S#04F~G 동안 루의 이동을 부엌 · 거실로 묶는 벽(복도로 가는 통로를 막는다). S#04F 시작에 켠다 — S#04A~E 는 열어 둔다(S#04C · D 에 루가 자기 방으로 간다). 평소에는 꺼 둔다.\n" +
              "S#04H 「방으로 돌아가세요」에서 걷는다 — 자유 탐색은 S#04H 이후에 열린다(D-S#04F).")]
     public GameObject breakfastAreaBlocker;
 
     [Header("S#04F — 마당의 각설탕")]
     [Tooltip("거실 창문의 WindowTrigger(E-72-2 — 부엌 창문에서 옮겼다). 창문을 조사하면 창밖을 본 것으로 처리한다. 비우면 대기 없이 진행.")]
     public WindowTrigger kitchenWindowTrigger;
-    [Tooltip("창밖 보기를 기다리는 최대 시간(초). 지나면 자동 진행해 소프트락을 막는다.")]
+    [Tooltip("⛔ 폐기됨(2026-11-02 사용자 지시) — S#04F 는 거실 창문을 조사해야만 진행한다(D S#04F 문단 238). 제한 시간 근거가 C · E · F 에 없다. 직렬화 값 때문에 필드만 남긴다.")]
     public float yardLookTimeout = 25f;
     [Tooltip("⛔ 폐기됨(2026-10-01) — 오버레이 공용 시스템(OverlayCut · house_overlay_yard_sugarcube)으로 옮겼다. 직렬화 값 때문에 필드만 남긴다.")]
     public Image yardSugarCloseupImage;
@@ -176,6 +213,15 @@ public class KitchenTriggerCutscene : MonoBehaviour
     [Range(0.1f, 1f)] public float tremblingSpeedMultiplier = 0.55f;
     [Tooltip("'…아무도 오지 않는다' 뒤에 아무 일도 일어나지 않게 두는 시간(초). 정본 지정 3초.")]
     public float noAnswerSilence = 3f;
+    [Tooltip("루의 방 창문의 InspectWait. 「…한번만 더 와요」는 이 창문의 첫 조사 반응이다(E-76-2 · D S#04H). 이후 조사는 「기다리고 있어요」(InspectableObject 밀도 노드).\n" +
+             "비우면 예전처럼 조작을 풀자마자 대사를 튼다.")]
+    public InspectWait luRoomWindowWait;
+    [Tooltip("S#04H 조작을 풀 때 띄우는 목표(D S#04H [UI]).")]
+    public string s4hObjectiveBody = "방으로 돌아가세요";
+
+    [Header("S#04D — 식탁으로")]
+    [Tooltip("「지금 가요」 뒤 루를 식탁 자리로 옮길 때의 짧은 암전(초, 들어갈 때 · 나올 때 각각). D S#04D [CAM] 식탁 전경.")]
+    public float noteToTableFade = 0.25f;
 
     [Header("S#06 — 조작권이 넘어올 때의 첫 목표 (D 문단 291)")]
     public string s6ObjectiveHeader = "[목표]";
@@ -217,7 +263,9 @@ public class KitchenTriggerCutscene : MonoBehaviour
         if (diningPlates != null) diningPlates.Show(true);
         ObjectiveManager.Instance?.HideHUD();
         var ctrl = YarnDialogue.LockPlayer();
-        if (breakfastAreaBlocker != null) breakfastAreaBlocker.SetActive(true);
+        RoomMaskController.BeginEvent();   // S#04A~H — 이벤트 동안 그 방 밖을 가린다(RoomMaskController)
+        // ⚠ 2026-10-31: breakfastAreaBlocker 는 여기서 켜지 않는다 — S#04C(문틈) · S#04D(쪽지)에서 루가 자기 방까지
+        //   걸어가야 하는데 복도 통로가 막혀 S#04D 에서 진행이 멈췄다(에디터 실측). S#04F 시작에 켠다(E-72-2 · D-S#04F).
 
         yield return StartCoroutine(RunS4A_ThreePlates());
         yield return StartCoroutine(RunS4B_Doorbell());
@@ -230,6 +278,7 @@ public class KitchenTriggerCutscene : MonoBehaviour
 
         // ⚠ 정본: "암전 없이 그대로 조작권을 넘긴다. 집 안 전체가 개방된다."
         //   페이드를 넣지 말 것. 세라가 나간 직후의 정적이 그대로 이어져야 한다.
+        RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
 
         GameState.isSeraOut = true;
@@ -250,7 +299,44 @@ public class KitchenTriggerCutscene : MonoBehaviour
     IEnumerator RunS4A_ThreePlates()
     {
         AudioManager.Instance?.PlayLoop(bgmMusicBoxName);
+        StartBirdsongLoop();
         yield return YarnDialogue.PlayAndWait(yarnNode_S4A_ThreePlates, false);
+    }
+
+    /// <summary>S#04A 새소리 반복을 건다. 파일이 등록돼 있지 않으면 건너뛴다(임시 — 이름만 연결하면 된다).</summary>
+    void StartBirdsongLoop()
+    {
+        var am = AudioManager.Instance;
+        if (am == null || string.IsNullOrEmpty(birdsongLoopName)) return;
+        if (!am.HasSound(birdsongLoopName))
+        {
+            Dbg.Log($"[KitchenTriggerCutscene] S#04A 새소리 반복 — '{birdsongLoopName}' 이 AudioManager 에 없어 건너뛴다(임시 · 파일 대기)");
+            return;
+        }
+        var before = new System.Collections.Generic.HashSet<AudioSource>(am.GetComponents<AudioSource>());
+        am.PlayLoop(birdsongLoopName);
+        foreach (var src in am.GetComponents<AudioSource>())
+            if (!before.Contains(src)) src.volume *= birdsongVolume;   // 새로 생긴 루프 재생기만 낮춘다
+        Dbg.Log($"[KitchenTriggerCutscene] S#04A 새소리 반복 시작 — '{birdsongLoopName}' × {birdsongVolume}");
+    }
+
+    /// <summary>초인종 프레임 — 세라 · 루의 스프라이트 애니메이션을 그 그림에서 멈춰 두었다가 되돌린다.</summary>
+    IEnumerator FreezeAtDoorbell()
+    {
+        var lu = GameObject.FindGameObjectWithTag("Player");
+        Animator luAnim = luAnimator != null ? luAnimator : (lu != null ? lu.GetComponentInChildren<Animator>() : null);
+        Animator[] anims = { seraAnimator, luAnim };
+        float[] speeds = new float[anims.Length];
+        for (int i = 0; i < anims.Length; i++)
+            if (anims[i] != null) { speeds[i] = anims[i].speed; anims[i].speed = 0f; }
+
+        float t0 = Time.time;
+        Dbg.Log($"[KitchenTriggerCutscene] S#04B 초인종 — 세라 · 루 정지 {doorbellFreezeSeconds}초 시작");
+        yield return new WaitForSeconds(doorbellFreezeSeconds);
+
+        for (int i = 0; i < anims.Length; i++)
+            if (anims[i] != null) anims[i].speed = speeds[i];
+        Dbg.Log($"[KitchenTriggerCutscene] S#04B 정지 끝 — {Time.time - t0:0.000}초");
     }
 
     // ─── S#04B — 초인종 ───────────────────────────
@@ -259,8 +345,10 @@ public class KitchenTriggerCutscene : MonoBehaviour
     {
         // 오르골이 뚝 끊기고 초인종이 울린다 — 결계 안에서 한 번도 난 적 없는 소리
         AudioManager.Instance?.StopLoop(bgmMusicBoxName);
+        AudioManager.Instance?.StopLoop(birdsongLoopName);   // 새소리 반복도 같은 프레임에 끊는다(페이드 없음 · D-S#04B [BGM])
         PlaySfxIfNamed(doorbellSfxName);
-        // 세라의 손이 멈춘다 — 그 자리에 선 채로 둔다(동작 그림 없음).
+        // 세라의 손이 멈춘다 — 세라와 루가 같은 프레임에 멈춰 0.8초 그대로 둔다(D-S#04B [CAM]).
+        yield return StartCoroutine(FreezeAtDoorbell());
 
         yield return YarnDialogue.PlayAndWait(yarnNode_S4B_Ring, false);
 
@@ -292,8 +380,18 @@ public class KitchenTriggerCutscene : MonoBehaviour
         // 손님을 들이고 식탁으로 돌아간다. 루가 방으로 가는 동안 같이 일어난다 — 이후 부엌은 소리로만 나온다.
         StartCoroutine(SeraGo("table"));
 
+        // 루가 방까지 걸어간다 — 부엌 · 거실 고정을 풀고 따라간다. 방에 들어서면 방 경계가 전경에 고정한다(RoomTransfer).
+        ReleaseKitchenLivingBound();
+        // ⚠ 2026-11-01 (2): S#04A · B 노드의 <<cam "고정">> 이 남아 있었다 — 「추적」으로 돌리는 줄은 House_Eavesdrop_Tea 첫머리인데,
+        //   그 노드는 이제 루가 방에 들어선 뒤에야 열린다. 그래서 루가 가려진 검은 복도를 걸었다(직접 플레이). 조작을 풀 때 추적으로 돌린다.
+        CameraDirector.Instance?.Track(rejoin: true);
+
         // 이 구간만 조작을 풀어 준다 — 플레이어가 문틈에 붙는 행위 자체가 연출이다
+        // ⚠ 2026-11-01: 엿듣기 대사는 루가 방에 들어선 뒤에 시작한다(D S#04C — 루의 방 전경 · 부엌은 보이지 않는다 · 소리만 있다).
+        //   그전까지는 목표만 띄운다. 방 안에서는 문틈 거리 감쇠(EavesdropAttenuator)가 그대로 걸린다.
+        ObjectiveManager.Instance?.ShowObjective("", s4cObjectiveBody);
         PlayerInputLock.Instance?.Unlock();
+        yield return WaitUntilLuInRoom(luRoom);
         eavesdrop?.Begin();
 
         yield return YarnDialogue.PlayAndWait(yarnNode_S4C_Tea, false);
@@ -335,6 +433,11 @@ public class KitchenTriggerCutscene : MonoBehaviour
         GiveItem(kuruNoteItem);
         GiveItem(sugarCubeItem);
 
+        // 「지금 가요」 — 문을 열고 식탁으로 간다. 짧은 암전 동안 식탁 자리로 옮긴다(D S#04D [CAM] 식탁 전경).
+        //   2026-11-01: 전에는 옮기지 않아 루가 복도에 남은 채 S#04E~G 가 진행됐고, S#04F 거실 창문에 갈 수 없어
+        //   창밖 보기가 제한 시간(25초)으로만 넘어갔다(사용자 직접 플레이). 세라는 S#04C 에서 이미 식탁으로 돌아가 있다.
+        yield return MoveToDiningTableWithFade();
+
         // 루가 식탁에 앉으면 오르골이 돌아온다
         AudioManager.Instance?.PlayLoop(bgmMusicBoxName);
 
@@ -363,6 +466,9 @@ public class KitchenTriggerCutscene : MonoBehaviour
     // 루가 나오기만 하면 되는 상태를 만들어놓고 간 것이다.
     IEnumerator RunS4F_YardSugar()
     {
+        // S#04F~G 동안 루를 부엌 · 거실에 묶는다(E-72-2). S#04H 에서 걷는다.
+        if (breakfastAreaBlocker != null) breakfastAreaBlocker.SetActive(true);
+
         // 마시멜로가 남긴 흐릿함 정리
         if (fullScreenBlurImage != null && fullScreenBlurImage.gameObject.activeSelf)
             yield return StartCoroutine(FadeOutImage(fullScreenBlurImage, 0.3f));
@@ -378,6 +484,9 @@ public class KitchenTriggerCutscene : MonoBehaviour
 
         // 앞부분 대사(툭 소리까지)를 먼저 재생한 뒤 창밖 보기를 기다린다.
         PlaySfxIfNamed(sfxGlassTapName);
+        // 개정 D S#04F [CAM] 「툭 소리에 창 쪽으로 약한 흔들림 1회」 — 툭과 같은 프레임(우편함 17).
+        //   방향 · 크기 · 길이는 CameraDirector 의 방향 흔들림 값(2px · 0.3초)을 쓴다. 창문 조사 뒤의 흔들림은 yarn 에서 뺐다.
+        ShakeTowardLivingWindow();
 
         // 창밖 보기 — 강제하지 않고 유도한다. 트리거가 없거나 시간이 지나면 자동 진행.
         PlayerInputLock.Instance?.Unlock();
@@ -400,6 +509,9 @@ public class KitchenTriggerCutscene : MonoBehaviour
         if (!string.IsNullOrEmpty(sfxDishwashingLoopName))
             AudioManager.Instance?.StopLoop(sfxDishwashingLoopName);
 
+        var wash = BuildOverlightWash();
+        StartCoroutine(BlendWash(wash, s4gOverlightAlpha, s4gOverlightSeconds));
+
         // 물소리가 멈추고 한 박자 뒤, 세라가 천천히 뒤돌아본다(D 문단 241).
         yield return _wait05s;
         SeraFaceMark("lu");
@@ -410,6 +522,44 @@ public class KitchenTriggerCutscene : MonoBehaviour
         yield return YarnDialogue.PlayAndWait(yarnNode_S4G_Refuse, false);
 
         yield return YarnDialogue.PlayAndWait(yarnNode_S4G_Refuse2, false);
+
+        yield return BlendWash(wash, 0f, s4gOverlightSeconds);
+        if (wash != null) Destroy(wash.gameObject);
+    }
+
+    /// <summary>카메라를 덮는 흰 판. 조명을 받지 않고, UI 는 Overlay 라 덮이지 않는다.</summary>
+    public static SpriteRenderer BuildOverlightWash()
+    {
+        var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        tex.SetPixels32(new[] { new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255),
+                                new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255) });
+        tex.Apply();
+        var go = new GameObject("S#04G 빛 과다 [Auto]");
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = Sprite.Create(tex, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f), 2f);
+        var cam = Camera.main;
+        if (cam != null) go.transform.position = new Vector3(cam.transform.position.x, cam.transform.position.y, 0f);
+        go.transform.localScale = new Vector3(40f, 24f, 1f);
+        sr.sortingLayerName = "Player";
+        sr.sortingOrder = 500;
+        Shader unlit = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+        if (unlit != null) sr.material = new Material(unlit);
+        sr.color = new Color(1f, 0.97f, 0.88f, 0f);
+        return sr;
+    }
+
+    static IEnumerator BlendWash(SpriteRenderer wash, float to, float seconds)
+    {
+        if (wash == null) yield break;
+        float from = wash.color.a;
+        for (float t = 0f; t < seconds && wash != null; t += Time.deltaTime)
+        {
+            Color c = wash.color;
+            c.a = Mathf.Lerp(from, to, t / seconds);
+            wash.color = c;
+            yield return null;
+        }
+        if (wash != null) { Color c = wash.color; c.a = to; wash.color = c; }
     }
 
     // ─── S#04H — 한번만 더 와요 ───────────────────
@@ -423,9 +573,22 @@ public class KitchenTriggerCutscene : MonoBehaviour
 
         // 이 구간은 플레이어가 직접 방으로 걸어간다. 부엌 · 거실에 묶어 두던 벽을 걷는다.
         if (breakfastAreaBlocker != null) breakfastAreaBlocker.SetActive(false);
+        ReleaseKitchenLivingBound();
         // ⚠ 잠금 카운트 균형: 여기서 Unlock 한 만큼 이 코루틴 끝에서 다시 Lock 한다.
         //   PlayCutscene 이 마지막에 UnlockPlayer(ctrl) 로 0을 만든다. RunS4C_Eavesdrop 과 같은 패턴.
+        ObjectiveManager.Instance?.ShowObjective("", s4hObjectiveBody);
         PlayerInputLock.Instance?.Unlock();
+
+        // 「…한번만 더 와요」는 루의 방 창문을 조사했을 때의 첫 반응이다(E-76-2 · D S#04H [CAM] 「이 창문의 이후 조사 반응은 D-4-1」).
+        //   2026-11-01: 전에는 조작을 풀자마자 재생해 루가 부엌에 선 채로 말했다(사용자 직접 플레이).
+        //   기다리는 동안 반응하는 것은 루의 방 문과 이 창문뿐이다 — 나머지 조사 물건은 세라 외출 전 잠금(requireSeraOut) 그대로.
+        if (luRoomWindowWait != null)
+        {
+            luRoomWindowWait.Arm();
+            while (!luRoomWindowWait.HasReached) yield return null;
+            var lu = LuPose.Lu;
+            if (lu != null) LuPose.Face(lu, Vector2.up);   // 창유리에 이마를 댄다(자세 그림은 아트 대기 — 창 쪽을 보고 선다)
+        }
 
         yield return YarnDialogue.PlayAndWait(yarnNode_S4H_Plea, false);
 
@@ -450,7 +613,12 @@ public class KitchenTriggerCutscene : MonoBehaviour
     {
         var ctrl = Object.FindAnyObjectByType<ClearSky.SimplePlayerController>();
         if (ctrl != null && playerDiningSpawn != null)
+        {
             ctrl.transform.position = playerDiningSpawn.position;
+            var rb = ctrl.GetComponent<Rigidbody2D>();
+            if (rb != null) { rb.position = playerDiningSpawn.position; rb.linearVelocity = Vector2.zero; }
+            SeatIgnore(ctrl);
+        }
 
         if (seraAnimator != null && seraDiningSpawn != null)
         {
@@ -474,8 +642,88 @@ public class KitchenTriggerCutscene : MonoBehaviour
             // 2026-09-27: 밤은 루의 방 안에서 시작해 방 경계가 걸려 있다(RoomTransfer.Start). 부엌으로 순간이동하면서
             //   방을 나간 것으로 처리한다 — 안 하면 카메라가 루의 방 중앙에 묶인 채 아침 장면이 진행된다.
             RoomTransfer.CurrentRoom?.ExitRoom();
-            CameraFollow.Instance?.SetBound(null, snap: true);
+            // 2026-11-01: 부엌 · 거실을 한 화면에(D S#04A · S#04F). 경계가 없으면 풀어 둔다(예전 동작).
+            CameraFollow.Instance?.SetBound(kitchenLivingBound, snap: true);
         }
+    }
+
+    // ── 식탁 자리 — 앉은 의자와 부딪히지 않게 ─────────────────────
+    // 2026-11-01 (2): 식탁 자리(L_KitchenSpawn)는 「부엌 의자」 단단한 콜라이더 안이라 루가 0.4 위로 밀려나,
+    //   의자 위 · 식탁 왼쪽 사이에 끼어 아래 · 오른쪽으로 못 움직였다(S#04F 창밖 보기를 못 하고 25초 제한 시간으로 넘어감 · 직접 플레이).
+    //   자리에 놓을 때 그 자리에서 루와 겹치는 단단한 콜라이더(의자)와의 충돌을 끄고, 루가 그 콜라이더에서 완전히 벗어나면 되돌린다.
+    readonly System.Collections.Generic.List<Collider2D> _seatIgnored = new System.Collections.Generic.List<Collider2D>();
+    Coroutine _seatRoutine;
+
+    void SeatIgnore(ClearSky.SimplePlayerController lu)
+    {
+        var luCol = lu.GetComponent<Collider2D>();
+        if (luCol == null) return;
+        RestoreSeatCollisions(luCol);
+        Physics2D.SyncTransforms();
+        var b = luCol.bounds;
+        foreach (var c in Physics2D.OverlapBoxAll(b.center, (Vector2)b.size - new Vector2(0.02f, 0.02f), 0f))
+        {
+            if (c == null || c.isTrigger || c.attachedRigidbody == luCol.attachedRigidbody) continue;
+            Physics2D.IgnoreCollision(luCol, c, true);
+            _seatIgnored.Add(c);
+        }
+        if (_seatIgnored.Count == 0) return;
+        Dbg.Log($"[KitchenTriggerCutscene] 식탁 자리 — 앉은 자리와 겹친 {string.Join(", ", _seatIgnored.ConvertAll(c => c.name))} 충돌을 잠시 끈다");
+        if (_seatRoutine != null) StopCoroutine(_seatRoutine);
+        _seatRoutine = StartCoroutine(RestoreSeatWhenClear(luCol));
+    }
+
+    IEnumerator RestoreSeatWhenClear(Collider2D luCol)
+    {
+        while (luCol != null && _seatIgnored.Exists(c => c != null && c.bounds.Intersects(luCol.bounds)))
+            yield return new WaitForFixedUpdate();
+        RestoreSeatCollisions(luCol);
+        _seatRoutine = null;
+    }
+
+    void RestoreSeatCollisions(Collider2D luCol)
+    {
+        foreach (var c in _seatIgnored)
+            if (c != null && luCol != null) Physics2D.IgnoreCollision(luCol, c, false);
+        _seatIgnored.Clear();
+    }
+
+    /// <summary>부엌 · 거실 한 화면 고정을 푼다 — 루가 방으로 걸어가는 구간(S#04C · S#04H). 씬 기본 경계로 돌아간다.</summary>
+    void ReleaseKitchenLivingBound()
+    {
+        if (kitchenLivingBound == null) return;
+        CameraFollow.Instance?.SetBound(null, blend: true);
+    }
+
+    /// <summary>
+    /// 루가 그 방에 들어설 때까지 기다린다 — 문으로 들어가면 RoomTransfer 가 현재 방이 되고, 경계 안쪽으로 inset 만큼 들어와야 한다.
+    /// 방이 비어 있으면 기다리지 않는다(예전 동작).
+    /// </summary>
+    IEnumerator WaitUntilLuInRoom(RoomTransfer room)
+    {
+        if (room == null || room.roomBound == null) yield break;
+        while (true)
+        {
+            var lu = LuPose.Lu;
+            if (lu != null)
+            {
+                var b = room.roomBound.bounds;
+                b.Expand(-luRoomEnterInset * 2f);
+                Vector2 p = lu.position;
+                if (p.x >= b.min.x && p.x <= b.max.x && p.y >= b.min.y && p.y <= b.max.y) yield break;
+            }
+            yield return null;
+        }
+    }
+
+    /// <summary>S#04D 「지금 가요」 뒤 — 짧게 암전하고 루 · 세라를 식탁 자리로 옮긴다(카메라는 부엌 · 거실 고정).</summary>
+    IEnumerator MoveToDiningTableWithFade()
+    {
+        var tm = TransitionManager.Instance;
+        if (tm != null) yield return tm.FadeToBlack(noteToTableFade);
+        TeleportToDiningTable();
+        yield return null;   // 카메라 스냅이 한 프레임 걸린다(CameraFollow.DoSnap)
+        if (tm != null) yield return tm.FadeFromBlack(noteToTableFade);
     }
 
     // ── 세라 무대 ─────────────────────────────────
@@ -498,6 +746,50 @@ public class KitchenTriggerCutscene : MonoBehaviour
         return Rect.MinMaxRect(m.min.x - seraAvoidMargin, m.min.y - seraAvoidMargin, m.max.x + seraAvoidMargin, m.max.y + seraAvoidMargin);
     }
 
+    /// <summary>
+    /// S#04G 창가 자리. 루가 거실 창문 폭 안이면 창문 폭 안에서 루와 먼 쪽으로 <see cref="seraWindowSideGap"/> 만큼 옆,
+    /// 창 정중앙이면 싱크대 쪽. 창문 끝에서 <see cref="seraWindowEdgeInset"/> 안쪽을 넘지 않는다.
+    /// 루가 폭 밖이거나 창문 콜라이더를 못 읽으면 <see cref="seraWindowPoint"/>(창 정중앙).
+    /// </summary>
+    /// <summary>루가 창 가운데에서 이만큼 안이면 「정중앙」으로 보고 싱크대 쪽에 선다(양쪽 남은 폭이 거의 같다).</summary>
+    const float SeraWindowCenterBand = 0.25f;
+
+    public Vector2 SeraWindowSpot(Vector2 lu)
+    {
+        var col = kitchenWindowTrigger != null ? kitchenWindowTrigger.GetComponent<Collider2D>() : null;
+        if (col == null || !col.enabled || !col.gameObject.activeInHierarchy) return seraWindowPoint;   // 꺼진 콜라이더 bounds 는 0 이다
+        float min = col.bounds.min.x, max = col.bounds.max.x;
+        if (max - min <= 0.01f || lu.x < min || lu.x > max) return seraWindowPoint;
+
+        float center = (min + max) * 0.5f;
+        float side;
+        if (Mathf.Abs(lu.x - center) < SeraWindowCenterBand) side = Mathf.Sign(seraSinkPoint.x - center);   // 정중앙 근처 — 싱크대 쪽
+        else side = lu.x < center ? 1f : -1f;                                                  // 루와 먼 쪽(넓은 쪽)
+        float x = Mathf.Clamp(lu.x + side * seraWindowSideGap, min + seraWindowEdgeInset, max - seraWindowEdgeInset);
+        return new Vector2(x, seraWindowPoint.y);
+    }
+
+    /// <summary>
+    /// 세라 → target 곧은 길이 루 곁을 <see cref="seraPassLuClearance"/> 보다 가까이 지나가면(루가 길 앞쪽에 있을 때만 — 루에게서 멀어지는 길은 그대로),
+    /// 길의 루 반대편으로 루에게서 그만큼 떨어진 점까지 먼저 걷는다. 루가 멀거나 길 뒤쪽이면 아무것도 하지 않는다.
+    /// </summary>
+    IEnumerator SeraPassLu(SeraStageWalker w, Vector2 target)
+    {
+        var luT = LuPose.Lu;
+        if (luT == null) yield break;
+        Vector2 lu = luT.position, from = w.Position, d = target - from;
+        float len = d.magnitude;
+        if (len < 0.01f) yield break;
+        Vector2 dir = d / len, rel = lu - from;
+        float t = Vector2.Dot(rel, dir);
+        if (t <= 0f || t >= len) yield break;                       // 루가 길 앞쪽에 없다
+        Vector2 n = new Vector2(-dir.y, dir.x);
+        float side = Vector2.Dot(rel, n);
+        if (Mathf.Abs(side) >= seraPassLuClearance) yield break;    // 충분히 비켜 지나간다
+        Vector2 away = side > 0f ? -n : n;                          // 길의 루 반대편
+        yield return w.WalkTo(lu + away * seraPassLuClearance, seraWalkSpeed);
+    }
+
     static Vector2 LuPosition()
     {
         var lu = Object.FindAnyObjectByType<ClearSky.SimplePlayerController>();
@@ -506,7 +798,7 @@ public class KitchenTriggerCutscene : MonoBehaviour
 
     /// <summary>
     /// 이름 붙은 자리로 세라를 걷게 한다. 도착하면 그 자리에 맞는 쪽을 본다.
-    /// door=현관(문을 본다) · sink=싱크대(등) · window=창문(등) · table=식탁 자리(루를 본다) · lu=루 앞(루를 본다).
+    /// door=현관(문을 본다) · sink=싱크대(등) · window=창가(아래 — 아래 벽 창 너머를 본다) · table=식탁 자리(루를 본다) · lu=루 앞(루를 본다).
     /// 모르는 이름은 경고를 남기고 건너뛴다(CLAUDE.md §0-7 — 조용히 버리지 않는다).
     /// 식탁 · 의자(<see cref="seraAvoidColliders"/>)는 둘레로 돌아간다 — 식탁 자리에서는 가까운 변으로 일어나 나온다.
     /// </summary>
@@ -522,12 +814,15 @@ public class KitchenTriggerCutscene : MonoBehaviour
                 w.Face(Vector2.down);
                 break;
             case "sink":
+                yield return SeraPassLu(w, seraSinkPoint);
                 yield return w.WalkAround(seraSinkPoint, SeraAvoidRect(), seraWalkSpeed);
                 w.Face(Vector2.up);
                 break;
             case "window":
-                yield return w.WalkAround(seraWindowPoint, SeraAvoidRect(), seraWalkSpeed);
-                w.Face(Vector2.up);
+                yield return SeraPassLu(w, SeraWindowSpot(LuPosition()));
+                yield return w.WalkAround(SeraWindowSpot(LuPosition()), SeraAvoidRect(), seraWalkSpeed);
+                // 거실 창문은 아래 벽(y −2.83)이다 — 창 너머 꽃을 보려면 아래를 본다(D S#04G). 2026-11-01: 예전 up 은 창이 위 벽이던 시절 값이라 창을 등졌다.
+                w.Face(Vector2.down);
                 break;
             case "table":
                 if (seraDiningSpawn != null) yield return w.WalkAround(seraDiningSpawn.position, SeraAvoidRect(), seraWalkSpeed);
@@ -698,30 +993,40 @@ public class KitchenTriggerCutscene : MonoBehaviour
         }
     }
 
+    /// <summary>S#04F 툭 — 거실 창문(kitchenWindowTrigger) 쪽으로 방향 흔들림 1회. 창문이 비어 있으면 방향 없는 흔들림.</summary>
+    void ShakeTowardLivingWindow()
+    {
+        var cd = CameraDirector.Instance;
+        if (cd == null) return;
+        if (kitchenWindowTrigger == null)
+        {
+            Debug.LogWarning("[KitchenTriggerCutscene] S#04F 툭 — 거실 창문(kitchenWindowTrigger)이 비어 방향 없는 흔들림으로 처리합니다.");
+            cd.Shake();
+            return;
+        }
+        Dbg.Log($"[KitchenTriggerCutscene] S#04F 툭 + 창 쪽 흔들림 t={Time.time:0.000} · 창 {kitchenWindowTrigger.transform.position}");
+        cd.ShakeToward(kitchenWindowTrigger.transform.position);
+    }
+
     /// <summary>
     /// 플레이어가 거실 창문을 조사하기를 기다린다(S#04F · reachOnInspectOnly). 강제하지 않고 유도한다(정본).
     /// 필드 이름 kitchenWindowTrigger 는 옛 이름 그대로다 — 씬에서는 거실 창문을 가리킨다(E-72-2).
-    /// 트리거가 없거나 yardLookTimeout 을 넘기면 자동으로 진행해 소프트락을 막는다.
+    /// ⚠ 2026-11-02 사용자 지시: 제한 시간(옛 yardLookTimeout 25초) 자동 진행을 없앴다. D S#04F 는 「거실 창문을 조사하면 진행」뿐이고
+    ///   C · E · F 에 제한 시간 근거가 없다. 이동 범위가 부엌 · 거실로 묶여 있어(breakfastAreaBlocker) 창문은 늘 닿는 자리다.
+    /// 트리거가 비어 있는 것은 씬 설정 오류다 — 그때만 경고를 남기고 진행해 멈추지 않게 한다.
     /// </summary>
     IEnumerator WaitForWindowLook()
     {
         if (kitchenWindowTrigger == null)
         {
+            Debug.LogWarning("[KitchenTriggerCutscene] S#04F 거실 창문(kitchenWindowTrigger)이 비어 있어 창문 조사 없이 진행합니다 — 씬 설정을 확인하세요.");
             yield return _wait1s;
             yield break;
         }
 
         kitchenWindowTrigger.Arm();
-
-        float elapsed = 0f;
-        while (!kitchenWindowTrigger.HasReached && elapsed < yardLookTimeout)
-        {
-            elapsed += Time.deltaTime;
+        while (!kitchenWindowTrigger.HasReached)
             yield return null;
-        }
-
-        if (!kitchenWindowTrigger.HasReached)
-            Dbg.Log("[KitchenTriggerCutscene] S#04F 창밖 보기 타임아웃 — 자동 진행");
         kitchenWindowTrigger.Disarm();
     }
 

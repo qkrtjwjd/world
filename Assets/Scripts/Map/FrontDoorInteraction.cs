@@ -90,6 +90,18 @@ public class FrontDoorInteraction : MonoBehaviour
     public GameObject[] objectsToDisable;
     [Tooltip("문이 열린 뒤 플레이어가 서 있을 마당 위치. 비우면 이동하지 않는다.")]
     public Transform yardSpawnPoint;
+
+    /// <summary>
+    /// 문을 지난 뒤의 오브젝트 상태(마당 켬 · 닫힌 문 끔). 씬에 저장되지 않으므로 불러오면 다시 세워야 한다.
+    /// 2026-11-06: 마당 토끼 저장을 불러오면 마당이 꺼진 채 회색 화면에 루만 있었다. <see cref="SaveManager"/> 가 복원 끝에 부른다.
+    /// </summary>
+    public void ApplyPassedObjects()
+    {
+        foreach (var obj in objectsToEnable)
+            if (obj != null) obj.SetActive(true);
+        foreach (var obj in objectsToDisable)
+            if (obj != null) obj.SetActive(false);
+    }
     [Tooltip("마당은 루가 현관문에서 걸어 나오는 모습으로 시작한다(D 418). 루는 spawn − 이 값(= 문 자리)에서 나타나\n" +
              "spawn 까지 자동으로 걷고, 거기서 조작권을 받는다. 마당의 현관문 그림은 그 시작점에 둔다. 0 이면 걷지 않는다.")]
     public Vector2 yardWalkOut = new Vector2(1.5f, 0f);
@@ -370,6 +382,7 @@ public class FrontDoorInteraction : MonoBehaviour
     IEnumerator DepartRoutine()
     {
         var ctrl = YarnDialogue.LockPlayer();
+        RoomMaskController.BeginEvent();   // S#13 — 이벤트 동안 그 방 밖을 가린다(RoomMaskController)
 
         // S#06 의 고정이 걸린 채면 먼저 푼다. 그리고 현관문 앞에서 고정(D 418). 열쇠를 넣는 손은 따로 보여주지 않는다.
         ReleaseDoorHold();
@@ -412,10 +425,7 @@ public class FrontDoorInteraction : MonoBehaviour
         var doorLight = CreateDoorLight();
         yield return FadeDoorLight(doorLight, 0f, 1f, doorLightIn);
 
-        foreach (var obj in objectsToEnable)
-            if (obj != null) obj.SetActive(true);
-        foreach (var obj in objectsToDisable)
-            if (obj != null) obj.SetActive(false);
+        ApplyPassedObjects();
 
         // 마당으로 내보낸다. 루는 문 자리에서 나타나 몇 발 걸어 나온다 — 밖에서 맞이하는 구도(D 418).
         MoveToYard(lu);
@@ -434,6 +444,7 @@ public class FrontDoorInteraction : MonoBehaviour
 
         // 여기서부터 정문까지는 플레이어가 직접 걷는다 —
         // '자신의 발로'라는 문장이 조작으로 성립해야 하므로 컷신을 넣지 않는다.
+        RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
     }
 

@@ -35,6 +35,14 @@ public class CorruptionManager : PersistentSingleton<CorruptionManager>
     public event System.Action        OnCorruptionMaxReached;
 
     private const float DefaultCorruption = 20f;
+
+    /// <summary>
+    /// 전투 결과의 데모 고정값(C-2-2 ※ · F-2-6). 타격 중에는 움직이지 않고 <b>적 1마리의 결과마다</b> 한 번 움직인다
+    /// (F-2-6 — 결과마다 아이템이 나오는 것과 같은 단위). 지금 전투는 적이 1마리라 전투당 한 번과 같다.
+    /// 적이 여럿인 전투를 만들면 적마다 부른다.
+    /// </summary>
+    public const int CorruptionOnKill  = +1;
+    public const int CorruptionOnSpare = -1;
     private const float MaxCorruptionCap  = 100f;
 
     private bool _isEnding = false;
@@ -49,8 +57,15 @@ public class CorruptionManager : PersistentSingleton<CorruptionManager>
     public void AddCorruption(float amount)
     {
         if (_isEnding) return;
+
+        // 2026-11-07 사용자 결정: 인형화는 정수로만 움직인다(C-2-2 ※ 「소수점 없는 구현」). 모든 변경이 여기를 지나므로
+        //   소수가 들어오면 드러내고 반올림한다 — 호출자 쪽 값을 고칠 자리다.
+        int whole = Mathf.RoundToInt(amount);
+        if (!Mathf.Approximately(amount, whole))
+            Debug.LogWarning($"[CorruptionManager] 소수 변동 {amount} → {whole} 로 반올림합니다. 호출자의 값을 정수로 고칠 것.");
+
         float prev = currentCorruption;
-        currentCorruption = Mathf.Clamp(currentCorruption + amount, 0f, maxCorruption);
+        currentCorruption = Mathf.Clamp(currentCorruption + whole, 0f, maxCorruption);
         float delta = currentCorruption - prev;
         if (!Mathf.Approximately(delta, 0f))
             OnCorruptionChanged?.Invoke(delta);
@@ -65,7 +80,8 @@ public class CorruptionManager : PersistentSingleton<CorruptionManager>
     public void LoadCorruption(float value)
     {
         _isEnding = false;
-        currentCorruption = Mathf.Clamp(value, 0f, maxCorruption);
+        // 옛 저장에 소수(18.5 등)가 남아 있을 수 있다.
+        currentCorruption = Mathf.Clamp(Mathf.Round(value), 0f, maxCorruption);
     }
 
     private void CheckEnding()

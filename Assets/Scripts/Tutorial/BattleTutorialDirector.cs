@@ -142,14 +142,52 @@ public class BattleTutorialDirector : MonoBehaviour
     public void OnWeakpointRevealed()
     {
         if (_encounter != Encounter.Wolf2Action) return;
-        Play(YarnNodes.Forest_Wolf2_Weakpoint);
+        YarnDialogue.StartCoroutine(BarkRoutine(YarnNodes.Forest_Wolf2_Weakpoint));
     }
 
     /// <summary>액션 전투에서 적 HP 가 5% 이하로 떨어져 마무리 구간에 들어갔을 때 1회 (S#19C-2).</summary>
     public void OnFinisherWindowOpened()
     {
         if (_encounter != Encounter.Wolf2Action) return;
-        Play(YarnNodes.Forest_Wolf2_Finisher);
+        YarnDialogue.StartCoroutine(BarkRoutine(YarnNodes.Forest_Wolf2_Finisher));
+    }
+
+    [Tooltip("S#19C 전투 중 쿠루 대사가 입력 없이 닫히는 시간(초). 액션 전투 중에는 넘길 손이 없다.")]
+    public float barkSeconds = 2.5f;
+
+    /// <summary>
+    /// S#19C · C-2 는 전투 중 말소리다(D 993 · 998 조건은 전투 중). 2026-11-07 메인 실행: 입력을 기다리며 남아 있다가
+    /// 처치 뒤까지 떠 있었고, 그 때문에 S#19D 가 「이미 대화가 진행 중」으로 버려졌다.
+    /// 앞 대사가 떠 있으면 줄을 서고, 정해진 시간 뒤 스스로 닫는다. 전투가 끝나면 나오지 않는다.
+    /// </summary>
+    IEnumerator BarkRoutine(string node)
+    {
+        while (YarnDialogue.IsRunning)
+        {
+            if (_encounter != Encounter.Wolf2Action || !HackSlashCombatManager.IsActive) yield break;
+            yield return null;
+        }
+        if (_encounter != Encounter.Wolf2Action || !HackSlashCombatManager.IsActive) yield break;
+        if (!YarnDialogue.NodeExists(node)) { Debug.LogWarning($"[BattleTutorialDirector] Yarn 노드가 없습니다: {node}"); yield break; }
+
+        YarnDialogue.StartCoroutine(YarnDialogue.PlayAndWait(node, lockPlayer: false));
+        yield return null;
+        float t = 0f;
+        while (t < barkSeconds && IsNodeRunning(node)) { t += Time.unscaledDeltaTime; yield return null; }
+        CloseNode(node);
+    }
+
+    static bool IsNodeRunning(string node)
+    {
+        var r = YarnDialogue.Runner;
+        return r != null && r.IsDialogueRunning && r.Dialogue.CurrentNode == node;
+    }
+
+    static void CloseNode(string node)
+    {
+        if (!IsNodeRunning(node)) return;
+        YarnDialogue.Runner.RequestHurryUpLine();
+        YarnDialogue.Runner.RequestNextLine();
     }
 
     // ────────────────────────────────────────────────────
@@ -177,8 +215,8 @@ public class BattleTutorialDirector : MonoBehaviour
         bool spared = outcome == BattleOutcome.Spared;
 
         // 보상은 턴제·액션 공통이다 (F-2-6). 차이는 성립 난이도뿐이며 보상에 차등을 두지 않는다.
-        GiveItem(spared ? redCrystalPath : blackOrbPath);
-        CorruptionManager.Instance?.AddCorruption(spared ? corruptionOnSpare : corruptionOnKill);
+        //   숲 전투는 적이 1마리다 — 그 1마리의 결과를 한 번 지급한다.
+        ApplyEnemyResult(spared);
         // 심리 게이지 +5 는 환상 불살(턴제)에만 붙인다. 액션 불살에는 붙이지 않는다(F-2-6 · C-3-3 #6).
         //   2026-09-28: 전에는 액션 불살(S#19E)에도 붙었다.
         if (spared && _encounter == Encounter.Wolf1TurnBased) GaugeManager.Instance?.ChangeGauge(gaugeOnSpare);
@@ -188,12 +226,29 @@ public class BattleTutorialDirector : MonoBehaviour
             yield return null;
         yield return null;
 
+        // 전투 중 대사가 남아 있으면 닫고 끝날 때까지 기다린다 — 마무리 대사를 버리지 않는다.
+        CloseNode(YarnNodes.Forest_Wolf2_Weakpoint);
+        CloseNode(YarnNodes.Forest_Wolf2_Finisher);
+        while (YarnDialogue.IsRunning)
+            yield return null;
+
         string node = _encounter == Encounter.Wolf1TurnBased
             ? (spared ? YarnNodes.Forest_Wolf_PurifyEnd  : YarnNodes.Forest_Wolf_KillEnd)
             : (spared ? YarnNodes.Forest_Wolf2_SpareEnd  : YarnNodes.Forest_Wolf2_KillEnd);
 
         yield return YarnDialogue.PlayAndWait(node, lockPlayer: true);
         _encounter = Encounter.None;
+    }
+
+    /// <summary>
+    /// 적 1마리의 결과. 아이템 1개와 인형화 한 번이 한 묶음이다(F-2-6 「불살 성립 시 붉은 결정, 인형화 −1」 ·
+    /// 「몰살 시 검은 구슬, 인형화 +1 … 턴제·액션 공통」 — 아이템이 적 결과마다 나오므로 인형화도 적마다).
+    /// 적이 여럿인 전투를 만들면 적마다 부른다. 전투당 한 번으로 묶지 않는다.
+    /// </summary>
+    void ApplyEnemyResult(bool spared)
+    {
+        GiveItem(spared ? redCrystalPath : blackOrbPath);
+        CorruptionManager.Instance?.AddCorruption(spared ? corruptionOnSpare : corruptionOnKill);
     }
 
     void GiveItem(string resourcePath)

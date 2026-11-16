@@ -40,6 +40,14 @@ public class BattleCompanionUI : MonoBehaviour
     /// </summary>
     public float moveSpeed = 1f;
 
+    [Header("임시")]
+    [Tooltip("포트레이트 그림이 없을 때 동료 칸에 세우는 그림. 지금은 쿠루 맵 더미의 정면. 포트레이트가 들어오면 그쪽이 먼저다.")]
+    public Sprite placeholderPortrait;
+    [Tooltip("루 칸 임시 그림. 포트레이트가 들어오면 그쪽이 먼저다.")]
+    public Sprite placeholderPlayerPortrait;
+
+    Image _playerPortrait;   // 오른쪽 루 칸(D 846). 코드로 만든다 — 프리팹 구조는 그대로다
+
     private bool _isDead = false;
     private bool _isMoving = false;
     private bool _hasRolledDeath = false;  // 한 전투당 1회만 확률 굴림
@@ -71,6 +79,16 @@ public class BattleCompanionUI : MonoBehaviour
         // (인스펙터에 기본 텍스트가 남아있을 경우도 여기서 지워진다)
         SetDialogueVisible(false);
 
+        // 2026-11-07: 프리팹의 CompanionPortrait 는 UI 틀(ui_frame_thin)을 쓰던 자리라 색이 어두운 틀 색(0.118)이고
+        //   Sliced 다. 그대로 두면 포트레이트가 들어와도 곱해져 거의 검게 보이고, preserveAspect 도 듣지 않는다.
+        if (portraitImage != null)
+        {
+            portraitImage.type  = Image.Type.Simple;
+            portraitImage.color = Color.white;
+        }
+
+        CreatePlayerPortrait();
+
         // 전투 UI 가 생긴 바로 이 순간 대사 출력처를 동료 대화창으로 넘긴다.
         // 프레젠터의 Update 만 믿으면 이 프레임에 시작된 대사가 필드 대화창으로 샌다.
         BattleCompanionLinePresenter.SyncNow();
@@ -88,6 +106,10 @@ public class BattleCompanionUI : MonoBehaviour
         // Awake에서 이미 처리했지만 안전을 위해 재확인
         SetDialogueVisible(false);
         SnapToIdle();
+
+        // 첫 대사 전에도 곁에 있는 쿠루가 보여야 한다. 합류 전 전투에는 동료 칸을 비운다.
+        if (GameState.isKuruJoined && portraitImage != null && !portraitImage.enabled)
+            SetPortrait(null);
     }
 
     /// <summary>
@@ -130,6 +152,10 @@ public class BattleCompanionUI : MonoBehaviour
     {
         if (_isDead || portraitImage == null) return;
 
+        // 포트레이트 그림이 아직 없으면(수동작업 「포트레이트 0장」) 전투 내내 칸이 비었다.
+        //   그림이 들어오기 전까지는 임시 그림을 세운다. 그림이 생기면 이 분기를 타지 않는다.
+        if (sprite == null) sprite = placeholderPortrait;
+
         portraitImage.sprite  = sprite;
         portraitImage.enabled = sprite != null;
         portraitImage.preserveAspect = true;
@@ -138,6 +164,35 @@ public class BattleCompanionUI : MonoBehaviour
         Color c = portraitImage.color;
         c.a = 1f;
         portraitImage.color = c;
+    }
+
+    /// <summary>
+    /// 루 칸 — 쿠루 칸과 같은 크기를 오른쪽 위, 적 HP 막대 아래에 둔다(D 846 「루는 오른쪽 · 전투 중에도 같다」).
+    /// 쿠루 칸 바로 뒤 형제라 아이템 창이 열리면 그 아래로 간다.
+    /// </summary>
+    void CreatePlayerPortrait()
+    {
+        if (portraitImage == null) return;
+        var go = new GameObject("PlayerPortrait [Auto]", typeof(RectTransform));
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(transform.parent, false);
+        rt.SetSiblingIndex(transform.GetSiblingIndex() + 1);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
+        rt.anchoredPosition = new Vector2(-16f, -54f);
+        rt.sizeDelta = portraitImage.rectTransform.rect.size;
+        _playerPortrait = go.AddComponent<Image>();
+        _playerPortrait.raycastTarget = false;
+        _playerPortrait.preserveAspect = true;
+        SetPlayerPortrait(null);
+    }
+
+    /// <summary>루 표정. <c>&lt;&lt;showSprite "루" …&gt;&gt;</c> 가 전투 중 여기로 넘어온다. 쿠루 칸과 같은 규칙이다.</summary>
+    public void SetPlayerPortrait(Sprite sprite)
+    {
+        if (_playerPortrait == null) return;
+        if (sprite == null) sprite = placeholderPlayerPortrait;
+        _playerPortrait.sprite = sprite;
+        _playerPortrait.enabled = sprite != null;
     }
 
     /// <summary>플레이어 HP가 0이 됐을 때 BattleSystem에서 호출.</summary>

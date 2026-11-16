@@ -58,6 +58,7 @@ public class AtticDoorCutscene : MonoBehaviour
     public IEnumerator PlayCutscene(Action unlockAction)
     {
         var ctrl = YarnDialogue.LockPlayer();
+        RoomMaskController.BeginEvent();   // S#09 — 이벤트 동안 그 방 밖을 가린다(RoomMaskController)
 
         AudioManager.Instance?.Play(sfxLockClick);
         yield return new WaitForSeconds(0.5f);
@@ -80,6 +81,7 @@ public class AtticDoorCutscene : MonoBehaviour
         if (!string.IsNullOrEmpty(yarnNode_atticEnter))
             yield return YarnDialogue.PlayAndWait(yarnNode_atticEnter);
 
+        RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
     }
 

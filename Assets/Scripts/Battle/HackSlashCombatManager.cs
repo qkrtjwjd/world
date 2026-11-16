@@ -348,7 +348,8 @@ public class HackSlashCombatManager : MonoBehaviour
         {
             GameState.RegisterDefeatedEnemy(EncounterManager.currentEnemyID);
 
-            // 숲 전투는 인형화가 데모 고정값(+2)이라 여기서 굴리지 않는다 (F-2-6 ※).
+            // 숲 전투는 BattleTutorialDirector 가 같은 값을 지급한다(몰살 +1 · F-2-6).
+            //   적 1마리의 결과마다 한 번이다 — 이 전투는 _activeEnemy 1마리라 여기서 한 번.
             if (!useFinisherWindow)
                 PlayerStats.Instance?.AddPuppetizationOnKill();
 
@@ -504,6 +505,7 @@ public class HackSlashCombatManager : MonoBehaviour
     public void NotifyEnemyFled(GameObject enemy)
     {
         if (!_isCombatActive || enemy != _activeEnemy) return;
+        PlayerStats.Instance?.ReducePuppetizationOnSpare();   // 도주는 불살이다(C-6-3 · 2026-11-07 사용자 결정)
         TeardownCombat(registerKill: false, destroyEnemy: false);
         ShowMessage("적이 도망쳤다...");
     }

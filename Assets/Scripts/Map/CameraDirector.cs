@@ -33,6 +33,10 @@ public class CameraDirector : MonoBehaviour
     public float shakeAmplitude = 2f / 32f;
     [Tooltip("흔들림 길이(초).")]
     public float shakeDuration = 0.25f;
+    [Tooltip("방향이 있는 흔들림 — 그쪽으로 갔다가 돌아오는 1회(F-3-9 · E-79). 거리(화면 픽셀). 초안값.")]
+    public float directedShakePixels = 2f;
+    [Tooltip("방향이 있는 흔들림 — 가는 시간(초). 오는 시간도 같다(전체 0.3초). 초안값.")]
+    public float directedShakeHalfSeconds = 0.15f;
 
     [Header("스크롤")]
     [Tooltip("스크롤 속도를 주지 않았을 때 쓰는 값(월드 유닛/초).")]
@@ -262,6 +266,42 @@ public class CameraDirector : MonoBehaviour
         _shakeRoutine = null;
     }
 
+    /// <summary>
+    /// 방향이 있는 흔들림 1회 — <paramref name="worldPoint"/> 가 화면 가운데의 왼쪽이면 왼쪽, 오른쪽이면 오른쪽으로
+    /// <see cref="directedShakePixels"/> 갔다가 돌아온다(F-3-9 · E-79 · D-S#04B). 무작위 떨림은 쓰지 않는다.
+    /// 설정에서 흔들림을 끄면 아무 일도 없다. 방향 없는 <see cref="Shake"/> 는 그대로다.
+    /// </summary>
+    public void ShakeToward(Vector3 worldPoint)
+    {
+        if (_shakeRoutine != null) StopCoroutine(_shakeRoutine);
+        _shakeRoutine = StartCoroutine(DoShakeToward(worldPoint));
+    }
+
+    IEnumerator DoShakeToward(Vector3 worldPoint)
+    {
+        var cam = CameraFollow.Instance;
+        if (cam == null) yield break;
+        if (!(SettingsManager.Instance?.cameraShakeEnabled ?? true)) yield break;
+
+        float side = worldPoint.x - (cam.transform.position.x - cam.shakeOffset.x);
+        Vector3 dir = new Vector3(side < 0f ? -1f : 1f, 0f, 0f);
+        Vector3 peak = dir * (directedShakePixels / 32f);   // 1/32 = 화면 1픽셀(shakeAmplitude 와 같은 단위)
+        float half = Mathf.Max(0.0001f, directedShakeHalfSeconds);
+        Dbg.Log($"[CameraDirector] 방향 흔들림 시작 — {(side < 0f ? "왼쪽" : "오른쪽")} {directedShakePixels}px · {half * 2f:0.00}초");
+
+        float elapsed = 0f;
+        while (elapsed < half * 2f)
+        {
+            elapsed += Time.deltaTime;
+            float t = elapsed < half ? elapsed / half : 1f - (elapsed - half) / half;
+            cam.shakeOffset = peak * Mathf.Clamp01(t);
+            yield return null;
+        }
+        cam.shakeOffset = Vector3.zero;
+        _shakeRoutine = null;
+        Dbg.Log("[CameraDirector] 방향 흔들림 끝");
+    }
+
     // ─── [CAM] 값 하나로 부르기 ───────────────────────────────────────
 
     /// <summary>
@@ -343,6 +383,7 @@ public class CameraDirector : MonoBehaviour
     /// <<cam "고정">>                    — 그 자리에 멈춘다
     /// <<cam "스크롤" "오브젝트명" "속도">> — 그 오브젝트 위치까지 평행 이동(도착까지 대사 대기). 속도 생략 가능
     /// <<cam "흔들림">>                  — 약한 흔들림 1회
+    /// <<cam "흔들림" "루">>             — 루가 있는 쪽으로 갔다가 돌아오는 1회(「루」 = Player 태그 · 그 밖은 오브젝트명)
     /// 목록에 없는 값은 경고 후 고정.
     /// </summary>
     [YarnCommand("cam")]
@@ -371,6 +412,18 @@ public class CameraDirector : MonoBehaviour
                 }
                 float.TryParse(arg2, out float speed);
                 yield return cd.ScrollTo(go.transform.position, speed);
+                yield break;
+            }
+            case KindShake when !string.IsNullOrEmpty(arg1):
+            {
+                var go = arg1 == "루" ? GameObject.FindGameObjectWithTag("Player") : GameObject.Find(arg1);
+                if (go == null)
+                {
+                    Debug.LogWarning($"[CameraDirector] cam 흔들림: 대상 '{arg1}' 을 찾지 못했다 — 방향 없는 흔들림으로 처리한다.");
+                    cd.Shake();
+                    yield break;
+                }
+                cd.ShakeToward(go.transform.position);
                 yield break;
             }
             default:

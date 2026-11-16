@@ -11,6 +11,9 @@ public class SaveSlotUI : MonoBehaviour
 
     public void UpdateSlotInfo()
     {
+        // ⚠ 2026-11-06: 슬롯 9개(Canvas.prefab 6 · TitleScene 3) 모두 slotInfoText 가 비어 있어 여기서 빠져나갔고,
+        //   저장은 되는데 글자는 프리팹의 「빈 슬롯」 그대로였다. 비어 있으면 버튼 안의 글자를 쓴다.
+        if (slotInfoText == null) slotInfoText = GetComponentInChildren<TMP_Text>(true);
         if (SaveManager.Instance == null || slotInfoText == null) return;
 
         SaveData data = SaveManager.Instance.LoadSaveData(slotIndex);
@@ -26,7 +29,8 @@ public class SaveSlotUI : MonoBehaviour
         string time = hours > 0 ? $"{hours}시간 {minutes}분" : $"{minutes}분";
         // v6 이하 세이브는 playerName이 비어 있으므로 기본 이름으로 표시
         string name = string.IsNullOrWhiteSpace(data.playerName) ? PlayerIdentity.DefaultName : data.playerName;
-        return $"{name}  Lv.{data.playerLevel}\n장소: {data.sceneName}\n플레이: {time}\n{data.saveDate}";
+        // 슬롯 버튼 높이가 40 이라 두 줄까지만 들어간다(네 줄이면 위아래로 넘친다).
+        return $"{name}  Lv.{data.playerLevel} · {data.sceneName} · {time}\n{data.saveDate}";
     }
 
     public void OnClickSave()

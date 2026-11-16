@@ -567,6 +567,10 @@ public class SaveManager : PersistentSingleton<SaveManager>
         // ── 플레이타임 복원 (재저장 시 누적 시간이 세션 시간으로 덮이는 것 방지) ──
         currentPlayTime = data.playTime;
 
+        // ── 문을 지난 뒤의 씬 상태 ──
+        if (GameState.isFrontDoorPassed)
+            FindAnyObjectByType<FrontDoorInteraction>(FindObjectsInactive.Include)?.ApplyPassedObjects();
+
         // ── 완료 ──
         Time.timeScale = 1f;
         _isLoading     = false;

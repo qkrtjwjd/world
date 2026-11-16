@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class InventoryManager : MonoBehaviour, IInventoryService
 {
@@ -55,7 +56,8 @@ public class InventoryManager : MonoBehaviour, IInventoryService
         else
         {
             _slots.AddRange(Object.FindObjectsByType<ItemSlotUI>());
-            if (_slots.Count == 0)
+            // 타이틀에는 HUD 가 없어 슬롯이 0개인 것이 정상이다. 슬롯은 게임 씬에서 UpdateSlotUI · AddItem 이 다시 모은다.
+            if (_slots.Count == 0 && SceneManager.GetActiveScene().name != SceneNames.Title)
                 Debug.LogWarning("[InventoryManager] slotGrid가 연결되지 않았고 ItemSlotUI를 찾을 수 없습니다. 인스펙터에서 slotGrid를 연결해주세요.");
         }
 
@@ -155,6 +157,15 @@ public class InventoryManager : MonoBehaviour, IInventoryService
     // ─────────────────────────────────────────────
     public void UpdateSlotUI()
     {
+        // 슬롯은 씬의 HUD 에 있고 이 매니저는 씬을 넘어 산다. 씬이 바뀌면 파괴된 슬롯을 잡고 있게 된다.
+        // 2026-11-06: 여기서 난 예외가 사망 복귀의 SaveManager 복원을 끊어 회색 화면이 됐다.
+        _slots.RemoveAll(s => s == null);
+        if (_slots.Count == 0)
+        {
+            if (slotGrid != null) _slots.AddRange(slotGrid.GetComponentsInChildren<ItemSlotUI>(true));
+            else                  _slots.AddRange(Object.FindObjectsByType<ItemSlotUI>(FindObjectsInactive.Include));
+        }
+
         // 카테고리 필터링
         _uiSource.Clear();
         foreach (var item in inventoryItems)
