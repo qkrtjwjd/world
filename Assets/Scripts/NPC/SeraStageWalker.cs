@@ -176,6 +176,86 @@ public class SeraStageWalker : MonoBehaviour
 
     int _lastMoveFrame = -1;
 
+    /// <summary>
+    /// 우편함 21 — target 쪽으로 걷되 단단한 콜라이더(블록 · 건물 · 담)를 뚫지 않게 0.25 격자 길찾기로 꺾는 점을 고른다.
+    /// 가로 · 세로로만 걷고, 걷는 길을 따라 stopShort 만큼 못 미쳐 멈춘 뒤 target 을 본다. 길을 못 찾으면 <see cref="WalkNear"/> 와 같다.
+    /// </summary>
+    public Coroutine WalkNearRouted(Vector2 target, float stopShort, float speed = 0f) => StartCoroutine(WalkNearRoutedRoutine(target, stopShort, speed));
+
+    IEnumerator WalkNearRoutedRoutine(Vector2 target, float stopShort, float speed)
+    {
+        var pts = GridRoute(Position, target);
+        if (pts == null) { Dbg.Log($"[SeraStageWalker] 길찾기 실패 — 곧장 걷는다 {Position} → {target}"); yield return WalkNearRoutine(target, stopShort, speed); yield break; }
+        var path = new AxisPath(Position);
+        foreach (var p in pts) path.Add(p);
+        path.Begin();
+        if (stopShort > 0f) path.TrimEnd(stopShort);
+        Dbg.Log($"[SeraStageWalker] 길찾기 — {Position} → {target} · 꺾는 점 {pts.Count} · 길 {path.Length:0.00}");
+        yield return WalkPath(path, speed);
+        FaceToward(target);
+    }
+
+    const float GridCell = 0.25f;
+    static readonly Vector2 GridFoot = new Vector2(0.5f, 0.3f);
+
+    bool GridFree(Vector2 feet, Transform ignore)
+    {
+        foreach (var h in Physics2D.OverlapBoxAll(feet + new Vector2(0f, GridFoot.y * 0.5f), GridFoot, 0f))
+        {
+            if (h == null || h.isTrigger || !h.enabled) continue;
+            if (h.transform.IsChildOf(transform) || (ignore != null && h.transform.IsChildOf(ignore))) continue;
+            if (h.attachedRigidbody != null && h.attachedRigidbody.bodyType != RigidbodyType2D.Static) continue;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>from → to 의 꺾는 점(to 쪽 마지막 칸 포함). 칸 크기 0.25 · 두 점을 둘러싼 사각형 + 8 안에서 찾는다. 못 찾으면 null.</summary>
+    List<Vector2> GridRoute(Vector2 from, Vector2 to)
+    {
+        Vector2Int G(Vector2 p) => new Vector2Int(Mathf.RoundToInt(p.x / GridCell), Mathf.RoundToInt(p.y / GridCell));
+        Vector2 W(Vector2Int g) => new Vector2(g.x * GridCell, g.y * GridCell);
+        var lim = Rect.MinMaxRect(Mathf.Min(from.x, to.x) - 8f, Mathf.Min(from.y, to.y) - 8f, Mathf.Max(from.x, to.x) + 8f, Mathf.Max(from.y, to.y) + 8f);
+        var luHit = Physics2D.OverlapPoint(to);
+        Transform ignore = luHit != null && luHit.attachedRigidbody != null ? luHit.attachedRigidbody.transform : null;
+        var s = G(from); var goal = G(to);
+        var prev = new Dictionary<Vector2Int, Vector2Int> { [s] = s };
+        var q = new Queue<Vector2Int>(); q.Enqueue(s);
+        var dirs = new[] { Vector2Int.right, Vector2Int.left, Vector2Int.up, Vector2Int.down };
+        Vector2Int best = s; float bestD = float.MaxValue;
+        while (q.Count > 0)
+        {
+            var c = q.Dequeue();
+            float d = Vector2.Distance(W(c), to);
+            if (d < bestD) { bestD = d; best = c; }
+            if (c == goal) break;
+            foreach (var dd in dirs)
+            {
+                var n = c + dd;
+                if (prev.ContainsKey(n)) continue;
+                var w = W(n);
+                if (!lim.Contains(w) || !GridFree(w, ignore)) continue;
+                prev[n] = c; q.Enqueue(n);
+            }
+        }
+        if (bestD > 1.0f) return null;
+        // 칸 경로 → 방향이 바뀌는 점만
+        var cells = new List<Vector2Int>();
+        for (var c = best; ; c = prev[c]) { cells.Add(c); if (prev[c] == c) break; }
+        cells.Reverse();
+        var pts = new List<Vector2>();
+        Vector2Int lastDir = Vector2Int.zero;
+        for (int i = 1; i < cells.Count; i++)
+        {
+            var dir = cells[i] - cells[i - 1];
+            if (i > 1 && dir != lastDir) pts.Add(W(cells[i - 1]));
+            lastDir = dir;
+        }
+        pts.Add(W(best));
+        if (pts.Count > 0 && from != W(s)) pts.Insert(0, W(s));   // 첫 칸에 맞춘다(0.125 안)
+        return pts;
+    }
+
     IEnumerator WalkNearRoutine(Vector2 target, float stopShort, float speed)
     {
         var path = new AxisPath(Position).AddAuto(target, false, transform, name).Begin().TrimEnd(stopShort);

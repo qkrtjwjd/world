@@ -144,11 +144,25 @@ public class VillagePatrolController : MonoBehaviour
     {
         _handlingSighting = true;
 
+        // 우편함 21(#9): 「…루?」가 떠 있는 동안 세라는 걸음을 멈추고 루 쪽을 본다. 대사가 끝나면 고개를 돌리고 순찰을 이어 간다.
+        var lu = FindAnyObjectByType<ClearSky.SimplePlayerController>();
+        var patrolNow = SeraPatrol.Instance;
+        if (patrolNow != null)
+        {
+            patrolNow.SetPaused(true);
+            if (lu != null) patrolNow.LookToward(lu.transform.position, turnVision: false);
+            Dbg.Log($"[마을순찰] 1회차 발각 — 세라 멈춤 {(Vector2)patrolNow.transform.position}");
+        }
+
         yield return YarnDialogue.PlayIfExists(yarnNode_firstSighting);
 
         // 이내 고개를 돌려버린다 — 착각이라고 치부한다(D 584). 2026-09-27: 전에는 계속 루를 보고 있었다.
-        var lu = FindAnyObjectByType<ClearSky.SimplePlayerController>();
         if (lu != null) SeraPatrol.Instance?.LookAwayFrom(lu.transform.position);
+        if (patrolNow != null)
+        {
+            patrolNow.SetPaused(false);
+            Dbg.Log($"[마을순찰] 1회차 발각 끝 — 세라 다시 걷기 {(Vector2)patrolNow.transform.position}");
+        }
 
         // 그 자리를 벗어날 때까지 같은 대사를 반복하지 않는다.
         var vision = SeraPatrol.Instance != null
@@ -191,9 +205,12 @@ public class VillagePatrolController : MonoBehaviour
         if (patrol != null && lu != null)
         {
             patrol.Halt();
+            // 우편함 21(#20): 발각된 프레임에 루는 세라를 등진 쪽으로 굳어 선다(돌아보지 않는다).
+            LuPose.Face(lu.transform, (Vector2)lu.transform.position - (Vector2)patrol.transform.position);
             var walker = SeraStageWalker.On(patrol.animator);
+            // 블록 · 건물을 뚫지 않게 길 위로만 걷는다(SeraStageWalker.WalkNearRouted · 길이 없으면 예전 WalkNear).
             if (walker != null)
-                yield return walker.WalkNear(lu.transform.position, handReachDistance, MoveValues.Get("BE02_세라_다가옴_속도", approachWalkSpeed));   // 우편함 18 — 값 에셋(없으면 씬 값) · 걸음은 가로 · 세로로만(SeraStageWalker)
+                yield return walker.WalkNearRouted(lu.transform.position, handReachDistance, MoveValues.Get("BE02_세라_다가옴_속도", approachWalkSpeed));   // 우편함 18 — 값 에셋(없으면 씬 값) · 걸음은 가로 · 세로로만(SeraStageWalker)
         }
         yield return new WaitForSeconds(0.4f);
 

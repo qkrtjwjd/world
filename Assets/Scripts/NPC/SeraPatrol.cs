@@ -243,6 +243,26 @@ public class SeraPatrol : MonoBehaviour
         Dbg.Log("[마을순찰] 초기화 — 1회차 · 광장 점검부터 다시 시작");
     }
 
+    /// <summary>
+    /// 우편함 21 — 순찰을 끊지 않고 잠시 세운다(1회차 발각 「…루?」 대사 동안). 켜져 있는 동안 걷지 않고 체류 시간도 세지 않는다.
+    /// 끄면 서 있던 자리에서 같은 구역 순서로 이어 간다. 기본은 꺼짐(예전 동작).
+    /// </summary>
+    public bool Paused { get; private set; }
+    public void SetPaused(bool paused)
+    {
+        Paused = paused;
+        if (paused) SetAnimatorSpeed(0f);
+    }
+
+    /// <summary>우편함 21 — 그 방향을 본다(그림 · 시야). 1회차 발각 때 루 쪽을 본다.</summary>
+    public void LookToward(Vector2 worldPoint, bool turnVision)
+    {
+        Vector3 d = (Vector3)worldPoint - transform.position;
+        if (d.sqrMagnitude < 0.0001f) return;
+        SetFacing(d);
+        if (turnVision) Vision?.SetFacing(((Vector2)d).normalized);
+    }
+
     /// <summary>순찰을 그 자리에서 멈춘다. BE#02-a 발각 — 세라가 순찰을 떠나 루에게 걸어간다.</summary>
     public void Halt()
     {
@@ -296,7 +316,12 @@ public class SeraPatrol : MonoBehaviour
                 // 멈춰 서서 결계를 점검한다 — 시야가 넓고 짧아지며 느리게 회전한다 (C-14-3-2).
                 Vision?.SetState(SeraVisionState.Inspecting);
 
-                yield return new WaitForSeconds(Mathf.Max(0f, zone.dwellSeconds));
+                // 우편함 21: 잠시 멈춤(Paused) 동안은 체류 시간을 세지 않는다. 멈춤이 없으면 예전 WaitForSeconds 와 같다.
+                for (float dwell = 0f; dwell < Mathf.Max(0f, zone.dwellSeconds); )
+                {
+                    yield return null;
+                    if (!Paused) dwell += Time.deltaTime;
+                }
 
                 CurrentZone = null;
             }
@@ -366,6 +391,8 @@ public class SeraPatrol : MonoBehaviour
         PixelSnap.Begin(transform);
         while (!path.Done)
         {
+            if (Paused) { SetAnimatorSpeed(0f); yield return null; continue; }   // 우편함 21 — 1회차 발각 대사 동안 그 자리에 선다
+            SetAnimatorSpeed(1f);
             Vector2 q = path.Step(v * Time.deltaTime);
             transform.position = new Vector3(q.x, q.y, z);
             if (path.LegChanged)
