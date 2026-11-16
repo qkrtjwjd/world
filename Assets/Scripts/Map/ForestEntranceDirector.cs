@@ -178,7 +178,7 @@ public class ForestEntranceDirector : MonoBehaviour
         StopLoopIfNamed(forestDroneLoopName);
         PlayIfNamed(knockSfxName);
         yield return LookAtHand(lu);
-        yield return new WaitForSeconds(Mathf.Max(0f, silenceSeconds - lookDownSeconds));
+        yield return new WaitForSeconds(Mathf.Max(0f, silenceSeconds - LookDownSeconds));
         if (!_droneStopped) PlayLoopIfNamed(forestDroneLoopName);
     }
 
@@ -187,7 +187,7 @@ public class ForestEntranceDirector : MonoBehaviour
     {
         var ctrl = lu != null ? lu.GetComponent<ClearSky.SimplePlayerController>() : null;
         var anim = lu != null ? lu.GetComponent<Animator>() : null;
-        if (ctrl == null || anim == null) { yield return new WaitForSeconds(lookDownSeconds); yield break; }
+        if (ctrl == null || anim == null) { yield return new WaitForSeconds(LookDownSeconds); yield break; }
 
         int prevDir = anim.GetInteger("dir");
         Vector3 prevScale = lu.localScale;
@@ -196,12 +196,16 @@ public class ForestEntranceDirector : MonoBehaviour
         anim.SetInteger("dir", 0);
         Vector3 s = lu.localScale; s.x = Mathf.Abs(s.x); lu.localScale = s;
 
-        yield return new WaitForSeconds(lookDownSeconds);
+        yield return new WaitForSeconds(LookDownSeconds);
+        Dbg.Log($"[숲 입구] S#16A 손 내려다보기 {LookDownSeconds}초 끝");
 
         anim.SetInteger("dir", prevDir);
         lu.localScale = prevScale;
         YarnDialogue.UnlockPlayer(locked);
     }
+
+    // 우편함 22(#2): 손을 내려다보는 시간을 무음 길이에 맞춘다 — 값 에셋 S16A_루_손내려보기_초(0.5 · 없으면 씬 값 lookDownSeconds).
+    float LookDownSeconds => MoveValues.Get("S16A_루_손내려보기_초", lookDownSeconds);
 
     void PlayIfNamed(string n)       { if (!string.IsNullOrEmpty(n)) AudioManager.Instance?.Play(n); }
     void PlayLoopIfNamed(string n)   { if (!string.IsNullOrEmpty(n)) AudioManager.Instance?.PlayLoop(n); }

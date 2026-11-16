@@ -210,6 +210,7 @@ tags: ingame
 <<showSprite "루" "neutral" "right">>
 {$이름}: …개인데, 좀 큰 개요.
 {$이름}: 배고픈가 봐요.
+<<lu_step_toward_wolf>>
 
 <<showSprite "쿠루" "stern">>
 쿠루: 안 돼!
@@ -342,6 +343,7 @@ tags: ingame
 //     구 노드 Forest_WolfBattle_PostSpare 에 있던 add_corruption -2 는 호출자가 없어
 //     지금도 발동하지 않던 상태다.
 
+<<kuru_look_wolf_then_lu>>
 <<showSprite "쿠루" "neutral_observe">>
 쿠루: 그거 이전에도 해본 적 있어?
 
@@ -386,6 +388,7 @@ tags: ingame
 
 <<showSprite "루" "neutral" "right">>
 {$이름}: …또 있네
+<<kuru_face_lu>>
 
 <<showSprite "쿠루" "stern">>
 쿠루: 물어볼 게 있는데
@@ -507,6 +510,7 @@ tags: ingame
 // S#19E 불살 마무리 — 2초 동안 입력하지 않아 적이 도주한 경우
 // [TRIGGER] [아이템 획득: 붉은 결정] / 인형화 -2 / 심리 게이지 +5 / 대화 종료
 //   ⚠ 정화의 주체는 루의 그림자다. S#17E 와 같은 구조이며 루는 자신이 한 일을 모른다.
+<<kuru_approach_slow>>
 <<showSprite "쿠루" "low_observe">>
 쿠루: {$이름}, 후회하진 않겠어?
 
@@ -600,6 +604,7 @@ tags: ingame
 <<showSprite "쿠루" "smirk_memo">>
 쿠루: 자.
 <<give_item "SugarCube">>
+<<lu_face_kuru>>
 
 // [지문 제거] 루가 쿠루를 올려다본다.
 쿠루: 왜, 하나로는 모자랄 것 같아?

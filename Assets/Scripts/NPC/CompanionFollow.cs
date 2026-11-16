@@ -424,6 +424,10 @@ public class CompanionFollow : MonoBehaviour
         var exitPath = exitMarker != null
             ? AxisPath.Between(kuru._rb.position, far, exitMarker.verticalFirst)
             : null;
+        // 우편함 22(#11): 숲길 경유 표식(동선_S19D_쿠루_길1 · 길2 …)이 있으면 길을 따라 나간다. 첫 경유점은 루를 길 위에 비춘 자리보다
+        //   앞(길 순서로 뒤)에 있는 가장 가까운 표식이다 — 쿠루가 루 뒤로 돌아가지 않게.
+        var roadPath = ForestRoadPath(kuru._rb.position, lu);
+        if (roadPath != null) exitPath = roadPath;
         kuru.BeginLead(exitPath != null ? new List<Vector2>(exitPath.Points) : LeadPath(kuru._rb.position, lu, far, fwd, false),
                        MovementBeats.KuruExitSpeed, MovementBeats.KuruLeadRejoinTiles);
         Dbg.Log($"[CompanionFollow] 앞장 시작(S#19D) — 쿠루 {kuru._rb.position} · 방향 {fwd} · {MovementBeats.KuruExitSpeed}/초");
@@ -444,6 +448,31 @@ public class CompanionFollow : MonoBehaviour
         yield return WalkLu(kuru._player, fwd, MovementBeats.LuFollowTiles, MovementBeats.LuFollowSpeed);
         Dbg.Log($"[CompanionFollow] 루 뒤따름 끝(S#19D) — 루 {(Vector2)kuru._player.position}");
     }
+
+    /// <summary>S#19D 숲길 경유 표식을 차례로(길1 → 길N). 루를 길 위에 비춘 자리 다음 표식부터 걷는다. 표식이 없으면 null.</summary>
+    static AxisPath ForestRoadPath(Vector2 kuruPos, Vector2 luPos)
+    {
+        var marks = new List<MoveMarker>();
+        for (int i = 1; i < 20; i++) { var m = MoveMarker.Find(M_S19D_Road + i); if (m == null) break; marks.Add(m); }
+        if (marks.Count < 2) return null;
+        // 루를 길(꺾은선)에 비춘다 — 가장 가까운 구간 i(길i → 길i+1)
+        int seg = 0; float best = float.MaxValue;
+        for (int i = 0; i < marks.Count - 1; i++)
+        {
+            Vector2 a = marks[i].transform.position, b = marks[i + 1].transform.position;
+            Vector2 ab = b - a; float t = Mathf.Clamp01(Vector2.Dot(luPos - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude));
+            float d = Vector2.Distance(luPos, a + ab * t);
+            if (d < best) { best = d; seg = i; }
+        }
+        var path = new AxisPath(kuruPos);
+        for (int i = seg + 1; i < marks.Count; i++) path.Add(marks[i].transform.position, marks[i].verticalFirst);
+        path.Begin();
+        Dbg.Log($"[CompanionFollow] S#19D 숲길 — 첫 경유점 {marks[seg + 1].name} {(Vector2)marks[seg + 1].transform.position} · 표식 {marks.Count - seg - 1}개");
+        return path;
+    }
+
+    // ── 우편함 22 — S#19D 숲길 경유 표식 이름 앞부분(길1 · 길2 …) ──
+    public const string M_S19D_Road = "동선_S19D_쿠루_길";
 
     // ── 우편함 18 — 숲 동선 표식 이름(동선표.md) ──
     public const string M_S17D_LeadEnd = "동선_S17D_쿠루_앞장끝";

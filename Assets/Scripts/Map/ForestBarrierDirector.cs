@@ -463,7 +463,15 @@ public class ForestBarrierDirector : MonoBehaviour
 
         // 공백이 끝난 다음에 부엉이가 운다.
         PlaySfxIfNamed(sfxOwl);
-        yield return new WaitForSeconds(delayAfterOwl);
+        // 우편함 22(#71): 쿠루만 부엉이 쪽(표식)을 한 번 본다 — 루는 보지 않는다. 표식이 없으면 예전대로 delayAfterOwl 만 기다린다.
+        var owl = MoveMarker.Find(M_S21_Owl);
+        if (owl != null && kuru != null)
+        {
+            FaceVector(kuru, (Vector2)owl.transform.position - (Vector2)kuru.position);
+            Dbg.Log($"[S#21] 쿠루가 부엉이 쪽을 본다 — {(Vector2)owl.transform.position}");
+            yield return new WaitForSeconds(MoveValues.Get("S21C_쿠루_부엉이_초", 0.6f));
+        }
+        else yield return new WaitForSeconds(delayAfterOwl);
 
         // ── S#21C 3/3 — 다시 걸음 ───────────────────────────────────────────
         yield return YarnDialogue.PlayAndWait(YarnNodes.Forest_Demo_End, false);
@@ -499,7 +507,8 @@ public class ForestBarrierDirector : MonoBehaviour
         if (anim != null) anim.SetBool("isRun", true);
 
         var lu = who.GetComponent<ClearSky.SimplePlayerController>();
-        float speed = lu != null ? Mathf.Max(0.1f, lu.walkSpeed) : MoveValues.Get("S21_쿠루_걸어나감_속도", 2f);
+        // 우편함 22(#73): 루가 쿠루를 따라잡아 겹치지 않게 이 구간만 루 걸음을 쿠루와 같게(값 S21_루_걸어나감_속도 2.0 · 없으면 루 평소 걸음).
+        float speed = lu != null ? Mathf.Max(0.1f, MoveValues.Get("S21_루_걸어나감_속도", lu.walkSpeed)) : MoveValues.Get("S21_쿠루_걸어나감_속도", 2f);
 
         // 우편함 18: 방향이 가로 · 세로 둘 다면 큰 축 하나로만 걷는다(지금 씬 값 (−1, 0) 은 그대로 가로).
         if (Mathf.Abs(dir.x) > 0.0001f && Mathf.Abs(dir.y) > 0.0001f)
@@ -880,11 +889,15 @@ public class ForestBarrierDirector : MonoBehaviour
             t += Time.fixedDeltaTime;
             Vector2 q = path.AtStepwise(path.Length * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration)), ref leg, out _);
             Vector3 pos = new Vector3(q.x, q.y, from.z);
-            if (rb != null) rb.MovePosition(pos); else who.position = pos;
+            // 우편함 22(#65): 루는 MovePosition 이 듣지 않는다(SimplePlayerController 가 물리 주기마다 속도를 덮는다) — 루만 자리를 직접 옮긴다.
+            if (rb != null && who.GetComponent<ClearSky.SimplePlayerController>() != null) { rb.position = pos; who.position = pos; }
+            else if (rb != null) rb.MovePosition(pos); else who.position = pos;
         }
         if (who != null) PixelSnap.End(who);
         if (hasRun && anim != null) anim.SetBool("isRun", false);
     }
+
+    public const string M_S21_Owl = "동선_S21_부엉이_나무";
 
     static bool HasBool(Animator a, string name)
     {
