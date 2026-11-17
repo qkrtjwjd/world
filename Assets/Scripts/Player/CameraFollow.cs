@@ -186,7 +186,6 @@ public class CameraFollow : MonoBehaviour
         Vector3 targetPos = followVCam.Follow.position;
         Vector3 snapPos   = new Vector3(targetPos.x, targetPos.y, transform.position.z);
         transform.position = snapPos;
-        _cellSnap = true;   // 마을 칸도 보간 없이 바로 그 칸으로(우편함 25)
         followVCam.ForceCameraPosition(snapPos, transform.rotation);
         SnapToTarget();
     }
@@ -306,7 +305,7 @@ public class CameraFollow : MonoBehaviour
         var prev = _bound;
         _bound = newBound != null ? newBound : defaultBound;
         DisableCinemachineConfiner();
-        if (snap) { SnapToTarget(); _boundBlend = 1f; _cellSnap = true; }
+        if (snap) { SnapToTarget(); _boundBlend = 1f; }
         else if (blend && _bound != prev && _hasLastClamped) { _blendFrom = _lastClamped; _boundBlend = 0f; }
     }
 
@@ -422,62 +421,11 @@ public class CameraFollow : MonoBehaviour
     Vector3 _lastClamped;
     bool    _hasLastClamped;
 
-    // 마을 칸 카메라(우편함 25 · E-85 · 보호 구역 §2 사용자 승인 2026-11-17). 칸이 바뀌거나 칸 제한이 켜지면
-    // VillageCellCamera.ScrollSeconds 에 걸쳐 옮겨 간다. 조작 · 순찰 · 시간은 멈추지 않는다.
-    float   _cellBlend = 1f;
-    Vector3 _cellFrom;
-    Rect    _lastCell;
-    bool    _cellOn;
-    bool    _cellSnap;
-
     void ClampToBound()
     {
-        if (_cam == null) return;
+        if (_cam == null || !TryGetBoundRect(out Rect r)) return;
         float halfH = _cam.orthographicSize;
         float halfW = halfH * _cam.aspect;
-
-        // ── 마을 칸 ── 추적 중 · 루가 돌담 안이면 마을 경계 대신 지금 칸으로 제한한다.
-        var cells = VillageCellCamera.Instance;
-        if (cells != null)
-        {
-            bool on = cells.TryGetCell(out Rect cell, out bool passThrough);
-            if (on)
-            {
-                if (!_cellOn || cell != _lastCell)
-                {
-                    _cellFrom  = _lastClamped;
-                    _cellBlend = !_hasLastClamped || _cellSnap ? 1f : 0f;
-                }
-                _cellOn = true; _lastCell = cell; _cellSnap = false;
-                _boundBlend = 1f;   // 칸이 이긴다 — 경계 보간은 칸 보간이 대신한다
-                Vector3 q = transform.position;
-                q.x = cell.width  <= halfW * 2f ? cell.center.x : Mathf.Clamp(q.x, cell.xMin + halfW, cell.xMax - halfW);
-                q.y = cell.height <= halfH * 2f ? cell.center.y : Mathf.Clamp(q.y, cell.yMin + halfH, cell.yMax - halfH);
-                if (_cellBlend < 1f)
-                {
-                    _cellBlend = Mathf.Min(1f, _cellBlend + Time.deltaTime / cells.ScrollSeconds);
-                    float k = Mathf.SmoothStep(0f, 1f, _cellBlend);
-                    q.x = Mathf.Lerp(_cellFrom.x, q.x, k);
-                    q.y = Mathf.Lerp(_cellFrom.y, q.y, k);
-                }
-                transform.position = q;
-                _lastClamped = q; _hasLastClamped = true;
-                return;
-            }
-            if (passThrough)
-            {
-                // 마을 안 컷신(고정 · 스크롤) — 예전처럼 그 자리에 둔다. 칸 가운데에서 마을 경계로 튀지 않게 여기서는 자르지 않는다
-                // (스크롤 목표는 CameraDirector.ClampToBounds 가 이미 경계 안으로 자른다).
-                _cellOn = false; _cellSnap = false;
-                _boundBlend = 1f;
-                _lastClamped = transform.position; _hasLastClamped = true;
-                return;
-            }
-            if (_cellOn && _hasLastClamped && !_cellSnap) { _blendFrom = _lastClamped; _boundBlend = 0f; }   // 칸을 벗어났다(숲으로)
-            _cellOn = false; _cellSnap = false;
-        }
-
-        if (!TryGetBoundRect(out Rect r)) return;
         Vector3 p = transform.position;
         p.x = r.width  <= halfW * 2f ? r.center.x : Mathf.Clamp(p.x, r.xMin + halfW, r.xMax - halfW);
         p.y = r.height <= halfH * 2f ? r.center.y : Mathf.Clamp(p.y, r.yMin + halfH, r.yMax - halfH);
