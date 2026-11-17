@@ -110,11 +110,14 @@ public class SeraLightDirector : MonoBehaviour
     public float turnDegreesPerSecond = 360f;
 
     [Header("등장")]
-    [Range(0f, 1f)]
-    [Tooltip("세라가 지금 얼마나 와 있는가. 기분과 곱해진다.\n" +
+    [Range(0f, PresenceCeiling)]
+    [Tooltip("세라가 지금 얼마나 와 있는가. 기분과 곱해진다. 평소 1 — 마을 칸 카메라가 세라가 옆 칸에 있을 때만 1 위로 올린다(우편함 25 · E-85-2).\n" +
              "연출(NightSequenceManager 의 S#02 등장·퇴장)이 이 축을 민다 — " +
              "세기를 직접 쓰면 기분과 서로 밀어내기 때문이다.")]
     public float presence = 1f;
+
+    /// <summary>등장 축 상한. 원래 1 이었다 — E-85-2 「등장 축만 올려」를 위해 넓혔다(우편함 25). 1 아래 동작은 그대로다.</summary>
+    public const float PresenceCeiling = 8f;
 
     [Header("양보")]
     [Tooltip("배드 엔딩 연출이 도는 동안 빛에 손을 대지 않는다. " +
@@ -384,7 +387,7 @@ public class SeraLightDirector : MonoBehaviour
     public void SetPresence(float value)
     {
         if (_presenceRoutine != null) { StopCoroutine(_presenceRoutine); _presenceRoutine = null; }
-        presence = Mathf.Clamp01(value);
+        presence = Mathf.Clamp(value, 0f, PresenceCeiling);
     }
 
     /// <summary>등장 정도를 페이드합니다. 이전 페이드는 끊습니다.</summary>
@@ -545,7 +548,7 @@ public class SeraLightDirector : MonoBehaviour
     /// </summary>
     SeraLightMood CaptureFromLight()
     {
-        float p = Mathf.Clamp01(presence);
+        float p = Mathf.Clamp(presence, 0f, PresenceCeiling);
         float moodIntensity = p > 0.001f
             ? targetLight.intensity / p
             : (_live != null ? _live.intensity : targetLight.intensity);
@@ -586,7 +589,7 @@ public class SeraLightDirector : MonoBehaviour
         // 기분 × 등장 정도. 연출은 presence 만 밀고 세기는 여기서 한 번만 써진다.
         //   세기 펄스(PulseIntensity) 중에만 기분 세기 대신 펄스 값을 쓴다 — 표정 · 색 · 반경 · presence 는 그대로.
         float moodIntensity = _pulseIntensity >= 0f ? _pulseIntensity : _live.intensity;
-        targetLight.intensity             = moodIntensity * Mathf.Clamp01(presence);
+        targetLight.intensity             = moodIntensity * Mathf.Clamp(presence, 0f, PresenceCeiling);
         targetLight.color                 = _live.color;
         targetLight.pointLightInnerAngle  = _live.innerAngle;
         targetLight.pointLightOuterAngle  = _live.outerAngle;
