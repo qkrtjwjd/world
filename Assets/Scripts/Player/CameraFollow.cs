@@ -186,6 +186,7 @@ public class CameraFollow : MonoBehaviour
         Vector3 targetPos = followVCam.Follow.position;
         Vector3 snapPos   = new Vector3(targetPos.x, targetPos.y, transform.position.z);
         transform.position = snapPos;
+        _roomSnap = true;   // 마을 방도 보간 없이 바로 그 방으로(우편함 26)
         followVCam.ForceCameraPosition(snapPos, transform.rotation);
         SnapToTarget();
     }
@@ -305,7 +306,7 @@ public class CameraFollow : MonoBehaviour
         var prev = _bound;
         _bound = newBound != null ? newBound : defaultBound;
         DisableCinemachineConfiner();
-        if (snap) { SnapToTarget(); _boundBlend = 1f; }
+        if (snap) { SnapToTarget(); _boundBlend = 1f; _roomSnap = true; }
         else if (blend && _bound != prev && _hasLastClamped) { _blendFrom = _lastClamped; _boundBlend = 0f; }
     }
 
@@ -421,11 +422,62 @@ public class CameraFollow : MonoBehaviour
     Vector3 _lastClamped;
     bool    _hasLastClamped;
 
+    // 마을 방 카메라(우편함 26 · E-85 · F-3-9 마을 예외 · 보호 구역 §2 사용자 승인 2026-11-18).
+    // 방이 바뀌거나 방 제한이 켜지면 VillageRoomCamera.ScrollSeconds 에 걸쳐 옮겨 간다. 조작 · 순찰 · 시간은 멈추지 않는다.
+    float   _roomBlend = 1f;
+    Vector3 _roomFrom;
+    Rect    _lastRoom;
+    bool    _roomOn;
+    bool    _roomSnap;
+
     void ClampToBound()
     {
-        if (_cam == null || !TryGetBoundRect(out Rect r)) return;
+        if (_cam == null) return;
         float halfH = _cam.orthographicSize;
         float halfW = halfH * _cam.aspect;
+
+        // ── 마을 방 ── 추적 중 · 루가 돌담 안이면 마을 경계 대신 루가 있는 방으로 제한한다(옆 방이 화면에 안 들어온다).
+        var rooms = VillageRoomCamera.Instance;
+        if (rooms != null)
+        {
+            bool on = rooms.TryGetRoom(out Rect room, out bool passThrough);
+            if (on)
+            {
+                if (!_roomOn || room != _lastRoom)
+                {
+                    _roomFrom  = _lastClamped;
+                    _roomBlend = !_hasLastClamped || _roomSnap ? 1f : 0f;
+                }
+                _roomOn = true; _lastRoom = room; _roomSnap = false;
+                _boundBlend = 1f;   // 방이 이긴다 — 경계 보간은 방 넘김이 대신한다
+                Vector3 q = transform.position;
+                q.x = room.width  <= halfW * 2f ? room.center.x : Mathf.Clamp(q.x, room.xMin + halfW, room.xMax - halfW);
+                q.y = room.height <= halfH * 2f ? room.center.y : Mathf.Clamp(q.y, room.yMin + halfH, room.yMax - halfH);
+                if (_roomBlend < 1f)
+                {
+                    _roomBlend = Mathf.Min(1f, _roomBlend + Time.deltaTime / rooms.ScrollSeconds);
+                    float k = Mathf.SmoothStep(0f, 1f, _roomBlend);
+                    q.x = Mathf.Lerp(_roomFrom.x, q.x, k);
+                    q.y = Mathf.Lerp(_roomFrom.y, q.y, k);
+                }
+                transform.position = q;
+                _lastClamped = q; _hasLastClamped = true;
+                return;
+            }
+            if (passThrough)
+            {
+                // 마을 안 컷신(고정 · 스크롤) — 예전처럼 그 자리에 둔다. 방 자리에서 마을 경계로 튀지 않게 여기서는 자르지 않는다
+                // (스크롤 목표는 CameraDirector.ClampToBounds 가 이미 경계 안으로 자른다).
+                _roomOn = false; _roomSnap = false;
+                _boundBlend = 1f;
+                _lastClamped = transform.position; _hasLastClamped = true;
+                return;
+            }
+            if (_roomOn && _hasLastClamped && !_roomSnap) { _blendFrom = _lastClamped; _boundBlend = 0f; }   // 방을 벗어났다(숲으로)
+            _roomOn = false; _roomSnap = false;
+        }
+
+        if (!TryGetBoundRect(out Rect r)) return;
         Vector3 p = transform.position;
         p.x = r.width  <= halfW * 2f ? r.center.x : Mathf.Clamp(p.x, r.xMin + halfW, r.xMax - halfW);
         p.y = r.height <= halfH * 2f ? r.center.y : Mathf.Clamp(p.y, r.yMin + halfH, r.yMax - halfH);
