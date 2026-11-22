@@ -89,6 +89,15 @@ public class CompanionFollow : MonoBehaviour
             return;
         }
 
+        // 우편함 31: 멈춰 세움(HoldStill) 중에는 선 그림으로 그 자리에 둔다. 루의 걸음 기록은 Update 가 계속 쌓는다 — 풀리면 평소 따라오기 그대로.
+        if (_held)
+        {
+            _rb.linearVelocity = Vector2.zero;
+            _anim?.SetBool("isRun", false);
+            SetSnap(false);
+            return;
+        }
+
         // 앞장 중에는 따라오기 대신 앞장 걸음을 걷는다(우편함 17 · BeginLead). 앞장이 아니면 아래는 전과 같다.
         if (_leading)
         {
@@ -218,6 +227,33 @@ public class CompanionFollow : MonoBehaviour
         transform.position = position;
         _pathHistory.Clear();
         if (_player != null) _lastRecordedPos = _player.position;
+    }
+
+    // ════════════════════════════════════════
+    //  멈춰 세움 (우편함 31 — D-S#17E ▶ 연출 「쿠루는 0.8초 그 자리에 서 있다가 … 따라온다」)
+    //  켜지 않으면 아무것도 바뀌지 않는다. 앞장 · 따라오기 코드는 그대로다.
+    // ════════════════════════════════════════
+    private bool _held;
+
+    /// <summary>멈춰 세움 중인가.</summary>
+    public bool IsHeld => _held;
+
+    /// <summary>
+    /// 켜면 다음 물리 주기부터 쿠루를 선 그림으로 그 자리에 세운다(방향 · 표정 그대로). 끄면 바로 평소 따라오기(또는 하던 앞장)로 돌아간다.
+    /// 멈춰 있는 동안에도 루의 걸음 기록은 쌓이므로, 풀리면 루가 걸은 길을 그대로 따라온다.
+    /// </summary>
+    public void HoldStill(bool on, bool stepNow = false)
+    {
+        _held = on;
+        if (on && _rb != null) { _rb.linearVelocity = Vector2.zero; _anim?.SetBool("isRun", false); }
+        // stepNow — 푸는 바로 그 프레임에 평소 따라오기 한 걸음을 내딛는다(다음 물리 주기를 기다리지 않게). 걸음 계산은 FixedUpdate 그대로.
+        if (!on && stepNow && _rb != null && isActiveAndEnabled)
+        {
+            FixedUpdate();
+            Vector2 p = _rb.position + _rb.linearVelocity * Time.fixedDeltaTime;
+            _rb.position = p;
+            transform.position = new Vector3(p.x, p.y, transform.position.z);
+        }
     }
 
     // ════════════════════════════════════════

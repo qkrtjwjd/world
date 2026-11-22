@@ -74,6 +74,78 @@ public class ForestMoves : MonoBehaviour
         Dbg.Log($"[ForestMoves] S#17E 쿠루 루 쪽 — dir {k.GetComponent<Animator>()?.GetInteger("dir")}");
     }
 
+    // ── 우편함 31 — S#17E 루가 앞서 걷고 쿠루는 0.8초 서 있다가 「네~ 갑시다.」와 함께 따라온다(D-S#17E ▶ 연출 · E-87-3) ──
+    static CompanionFollow _pausedKuru;
+    static float _luWalkStartTime;
+    static int   _luWalkStartFrame;
+
+    /// <summary>
+    /// <c>&lt;&lt;lu_lead_kuru_pause&gt;&gt;</c> — S#17E 루 「그럼 이제 가볼까요?」 뒤 · 쿠루 「네~ 갑시다.」 앞.
+    /// 루가 숲 진행 방향(큰 축 한 방향)으로 걷기 시작하고, 쿠루는 그 자리에 선 그림으로 <c>S17E_쿠루_멈춤_초</c> 동안 서 있는다.
+    /// 그 시간이 지나면 다음 줄(「네~ 갑시다.」)로 넘어가고, 그 대사가 시작되는 프레임에 쿠루를 풀어 평소처럼 따라오게 한다.
+    /// 카메라 · 표정 · 소리는 건드리지 않는다. 루의 걸음은 대사와 따로 끝까지 걷는다.
+    /// </summary>
+    [Yarn.Unity.YarnCommand("lu_lead_kuru_pause")]
+    public static IEnumerator LuLeadKuruPause()
+    {
+        var k = Kuru; var lu = Lu;
+        if (k == null || lu == null) { Debug.LogWarning("[YarnCommand:lu_lead_kuru_pause] 루나 쿠루가 없어 건너뜁니다."); yield break; }
+        float pause = MoveValues.Get("S17E_쿠루_멈춤_초", 0.8f);
+        float dist  = MoveValues.Get("S17E_루_앞장_거리", 2.0f);
+        float speed = MoveValues.Get("S17E_루_앞장_속도", 2.25f);
+        Vector2 axis = ForwardAxis();
+
+        k.HoldStill(true);
+        _pausedKuru = k;
+        DialogueLogRecorder.OnEntryAdded -= ReleasePausedKuru;
+        DialogueLogRecorder.OnEntryAdded += ReleasePausedKuru;
+
+        // 루 걸음은 대사와 따로 돈다(쿠루의 코루틴 위에서). 첫 걸음 프레임을 기록한다.
+        _luWalkStartFrame = -1;
+        k.StartCoroutine(LuLeadWalk(lu, axis, dist, speed));
+        while (_luWalkStartFrame < 0 && lu != null) yield return null;
+        Dbg.Log($"[ForestMoves] S#17E 루 걷기 시작 — 프레임 {_luWalkStartFrame} · t={_luWalkStartTime:0.000} · 방향 {axis} · {dist} · {speed}/초 · 쿠루 멈춤 {pause}초");
+
+        while (Time.time - _luWalkStartTime < pause) yield return null;
+        // 여기서 명령이 끝나면 다음 줄 「네~ 갑시다.」가 시작되고, 그 프레임에 ReleasePausedKuru 가 쿠루를 푼다.
+        //   안전장치 — 대사가 안 오고 대화가 끝나면 그때 푼다.
+        k.StartCoroutine(ReleaseIfNoLine(k));
+    }
+
+    static IEnumerator LuLeadWalk(Transform lu, Vector2 axis, float dist, float speed)
+    {
+        _luWalkStartFrame = Time.frameCount; _luWalkStartTime = Time.time;
+        yield return WalkStraight(lu, axis, dist, speed, faceDir: axis);
+        Dbg.Log($"[ForestMoves] S#17E 루 걷기 끝 — 루 {(Vector2)lu.position}");
+    }
+
+    static void ReleasePausedKuru()
+    {
+        var k = _pausedKuru;
+        DialogueLogRecorder.OnEntryAdded -= ReleasePausedKuru;
+        _pausedKuru = null;
+        if (k == null) return;
+        k.HoldStill(false, stepNow: true);
+        var es = DialogueLogRecorder.Entries;
+        string line = es.Count > 0 ? es[es.Count - 1].speaker + ": " + es[es.Count - 1].text : "";
+        Dbg.Log($"[ForestMoves] S#17E 쿠루 따라오기 시작 — 프레임 {Time.frameCount} · t={Time.time:0.000} · 루 걷기 시작부터 {Time.time - _luWalkStartTime:0.000}초 · 대사 「{line}」");
+    }
+
+    static IEnumerator ReleaseIfNoLine(CompanionFollow k)
+    {
+        while (_pausedKuru == k && YarnDialogue.IsRunning) yield return null;
+        if (_pausedKuru == k) { Debug.LogWarning("[YarnCommand:lu_lead_kuru_pause] 다음 대사 없이 대화가 끝나 쿠루를 그때 푼다."); ReleasePausedKuru(); }
+    }
+
+    /// <summary>숲의 진행 방향 — 숲 카메라 앞섬(ForestEntranceDirector.forwardOffset)의 큰 축 한 방향. 없으면 아래(CompanionFollow 앞장과 같은 규칙).</summary>
+    static Vector2 ForwardAxis()
+    {
+        var entrance = FindAnyObjectByType<ForestEntranceDirector>();
+        Vector2 f = entrance != null ? entrance.forwardOffset : Vector2.down;
+        if (f.sqrMagnitude < 0.0001f) return Vector2.down;
+        return Mathf.Abs(f.x) > Mathf.Abs(f.y) ? new Vector2(Mathf.Sign(f.x), 0f) : new Vector2(0f, Mathf.Sign(f.y));
+    }
+
     /// <summary><c>&lt;&lt;kuru_face_lu&gt;&gt;</c> — S#19A 「…또 있네」 뒤. 쿠루가 늑대가 아니라 루를 본다.</summary>
     [Yarn.Unity.YarnCommand("kuru_face_lu")]
     public static void KuruFaceLu()
