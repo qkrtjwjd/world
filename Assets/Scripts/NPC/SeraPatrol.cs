@@ -427,6 +427,8 @@ public class SeraPatrol : MonoBehaviour
         while (!path.Done)
         {
             if (Paused) { SetAnimatorSpeed(0f); yield return null; continue; }   // 우편함 21 — 1회차 발각 대사 동안 그 자리에 선다
+            if (BlockedByDialogueRoom(path.Direction, v * Time.deltaTime)) { SetAnimatorSpeed(0f); yield return null; continue; }   // 우편함 35
+            if (_dialogueWaitLogged) { _dialogueWaitLogged = false; Dbg.Log($"[마을순찰] 대화 끝 — 세라 다시 걷기 {(Vector2)transform.position} · 기다림 {Time.time - _dialogueWaitStart:0.00}초 · t={Time.time:0.00}"); }
             SetAnimatorSpeed(1f);
             Vector2 q = path.Step(v * Time.deltaTime);
             transform.position = new Vector3(q.x, q.y, z);
@@ -439,6 +441,33 @@ public class SeraPatrol : MonoBehaviour
             yield return null;
         }
         PixelSnap.End(transform);
+    }
+
+    // ── 우편함 35 — 대화 중에는 루가 있는 방(마을 방 카메라의 방)에 들어가지 않는다 ──
+    //   대화가 진행 중이고 세라가 루의 방 밖에 있을 때, 이번 걸음 뒤 「앞쪽 여유(마을_대화중_방경계_여유 0.5)」가 루의 방에 들어가면 걷지 않고 선다.
+    //   그래서 세라는 경계선에서 자기 쪽으로 약 0.5 떨어진 자리에 선다. 대화가 끝나면 그 자리에서 이어 걷는다.
+    //   대화 시작 때 이미 루의 방 안이면 막지 않는다(경로대로 걸어 나간다 · 나간 뒤에는 다시 막힌다). 고개 · 빛 · 아이콘 · 소리 없음.
+    bool _dialogueWaitLogged;
+    float _dialogueWaitStart;
+
+    bool BlockedByDialogueRoom(Vector2 dir, float step)
+    {
+        if (!YarnDialogue.IsRunning) return false;
+        var rooms = VillageRoomCamera.Instance;
+        var lu = PlayerStats.Instance;
+        if (rooms == null || lu == null || dir.sqrMagnitude < 0.0001f) return false;
+        int luRoom = rooms.RoomOf(lu.transform.position);
+        if (luRoom < 0) return false;
+        Vector2 here = transform.position;
+        if (rooms.RoomOf(here) == luRoom) return false;
+        float margin = MoveValues.Get("마을_대화중_방경계_여유", 0.5f);
+        if (rooms.RoomOf(here + dir.normalized * (margin + step)) != luRoom) return false;
+        if (!_dialogueWaitLogged)
+        {
+            _dialogueWaitLogged = true; _dialogueWaitStart = Time.time;
+            Dbg.Log($"[마을순찰] 대화 중 — 루의 방 {rooms.RoomNameOf(lu.transform.position)} 경계 앞에서 세라 멈춤 {here} · 방향 {dir} · t={Time.time:0.00}");
+        }
+        return true;
     }
 
     /// <summary>그 자리(경유점 · 구역 자리)에 붙은 표식이 「세로 먼저」인가.</summary>

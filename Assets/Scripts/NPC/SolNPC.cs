@@ -231,7 +231,21 @@ public class SolNPC : MonoBehaviour
         DialogueLogRecorder.OnEntryAdded -= OnS14FirstLineCamera;
         DialogueLogRecorder.OnEntryAdded += OnS14FirstLineCamera;
 
-        yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
+        // 우편함 35 · D S#14 지문 「루는 걸음을 멈춘다. 파동이 느껴진다. … 먼저 말을 건다」 · 사용자 결정 (가) —
+        //   멈춤 프레임부터 「S14_안녕전_틈_초」 기다린 뒤 「안녕」. 그동안 루는 잠긴 채 서 있고 대사창 · 자막 · 빛은 없다(소리만 울린다).
+        //   기다리는 동안 세라가 와서 솔이 사라지면 지금의 끊김(아래 interrupted)과 같게 처리한다 — 대화를 열지 않는다.
+        float gap = MoveValues.Get("S14_안녕전_틈_초", 1.0f);
+        if (gap > 0f)
+        {
+            var gapLock = YarnDialogue.LockPlayer();
+            float gapStart = Time.time;
+            while (Time.time - gapStart < gap && !_hidden) yield return null;
+            YarnDialogue.UnlockPlayer(gapLock);   // 바로 아래 PlayAndWait 가 같은 프레임에 다시 잠근다
+            if (_hidden) _greeting = false;
+            Dbg.Log($"[솔] S#14 「안녕」 앞 틈 끝 — {Time.time - gapStart:0.000}초 · 프레임 {Time.frameCount} · 끊김 {_hidden}");
+        }
+
+        if (_greeting) yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
 
         if (_s14CamWaiting) { _s14CamWaiting = false; DialogueLogRecorder.OnEntryAdded -= OnS14FirstLineCamera; }
         if (_s14CamDown) { _s14CamDown = false; Dbg.Log($"[솔] S#14 대화 끝 — 카메라 방 자리로 — 프레임 {Time.frameCount} · t={Time.time:0.000}"); }
@@ -305,15 +319,89 @@ public class SolNPC : MonoBehaviour
     {
         _s14CamWaiting = false;
         DialogueLogRecorder.OnEntryAdded -= OnS14FirstLineCamera;
+        if (CameraDirector.Instance == null || Camera.main == null || !_greeting) return;
+        // 우편함 35: 33번의 고정 거리(「S14_대화카메라_아래_거리」 — 이제 안 씀 · 값은 남김) 대신, 실제 대화창 윗선 · 루 · 솔 그림 끝으로 그때그때 계산한다.
+        StartCoroutine(S14CameraFit());
+    }
+
+    /// <summary>
+    /// 우편함 35 — 「안녕」 대사창이 뜬 뒤, 실행 중 대화창(DialoguePanel)의 화면 위치와 루 · 솔 그림의 위 · 아래 · 좌 · 우 끝으로 카메라 목표를 정한다.
+    /// 조건: 발끝이 대화창 윗선보다 「S14_대화카메라_여유」(0.5) 이상 위 · 머리끝이 화면 위 끝 안 · 좌우 끝 안(같은 여유). 지금 자리에서 필요한 만큼만 옮긴다.
+    /// 다 못 맞추면 루만 맞춘다. 줌은 그대로 · 옮기는 시간 「마을방_넘김_초」(0.3).
+    /// </summary>
+    IEnumerator S14CameraFit()
+    {
         var cd = CameraDirector.Instance; var cam = Camera.main;
-        if (cd == null || cam == null || !_greeting) return;
-        float d = MoveValues.Get("S14_대화카메라_아래_거리", 0.7f);
+        // 대화창이 켜지고 배치가 잡힐 때까지(최대 5프레임)
+        RectTransform panel = null;
+        for (int i = 0; i < 6 && panel == null; i++)
+        {
+            var go = GameObject.Find("DialoguePanel");
+            if (go != null && go.activeInHierarchy) { Canvas.ForceUpdateCanvases(); panel = go.transform as RectTransform; }
+            if (panel == null) yield return null;
+        }
+        if (cd == null || cam == null || !_greeting) yield break;
+
+        float m = MoveValues.Get("S14_대화카메라_여유", 0.5f);
         float sec = Mathf.Max(0.01f, MoveValues.Get("마을방_넘김_초", 0.3f));
-        if (d <= 0f) return;
-        Vector2 from = cam.transform.position;
-        cd.ScrollTo(from + Vector2.down * d, d / sec);
-        _s14CamDown = true;
-        Dbg.Log($"[솔] S#14 「안녕」 — 카메라 아래로 {d} · {sec}초 · 프레임 {Time.frameCount} · t={Time.time:0.000} · 카메라 ({from.x:0.00}, {from.y:0.00})");
+        float h = cam.orthographicSize, w = h * cam.aspect;
+        Vector2 c0 = cam.transform.position;
+
+        // 대화창 윗선 — 카메라 가운데에서 잰 높이(월드). 대화창이 화면(카메라 칸) 아래 끝보다 아래면 화면 아래 끝.
+        float topOff = -h;
+        if (panel != null)
+        {
+            var corners = new Vector3[4]; panel.GetWorldCorners(corners);
+            var canvas = panel.GetComponentInParent<Canvas>(); var rc = canvas != null ? canvas.rootCanvas : null;
+            Camera uiCam = rc != null && rc.renderMode != RenderMode.ScreenSpaceOverlay ? rc.worldCamera : null;
+            float topPx = float.MinValue;
+            foreach (var cn in corners) topPx = Mathf.Max(topPx, RectTransformUtility.WorldToScreenPoint(uiCam, cn).y);
+            Rect pr = cam.pixelRect;
+            float k = (topPx - pr.yMin) / Mathf.Max(1f, pr.height);   // 카메라 칸 아래 끝 0 · 위 끝 1
+            topOff = Mathf.Max(-h, -h + 2f * h * k);
+        }
+
+        var lu = PlayerStats.Instance != null ? PlayerStats.Instance.transform : null;
+        Bounds bl = BoundsOf(lu), bs = BoundsOf(transform);
+        bool hasLu = lu != null;
+
+        Vector2 Fit(bool luOnly)
+        {
+            float footMin = luOnly ? bl.min.y : Mathf.Min(bl.min.y, bs.min.y);
+            float headMax = luOnly ? bl.max.y : Mathf.Max(bl.max.y, bs.max.y);
+            float xMin = luOnly ? bl.min.x : Mathf.Min(bl.min.x, bs.min.x);
+            float xMax = luOnly ? bl.max.x : Mathf.Max(bl.max.x, bs.max.x);
+            float yHi = footMin - topOff - m;   // 카메라 y 가 이보다 낮아야 발끝이 윗선 위 m
+            float yLo = headMax + m - h;        // 카메라 y 가 이보다 높아야 머리끝이 위 끝 안
+            float xLo = xMax + m - w, xHi = xMin - m + w;
+            float y = Mathf.Min(c0.y, yHi); if (y < yLo) y = float.NaN;
+            float x = xLo <= xHi ? Mathf.Clamp(c0.x, xLo, xHi) : float.NaN;
+            return new Vector2(x, y);
+        }
+
+        Vector2 target = hasLu ? Fit(false) : c0;
+        bool luFirst = false;
+        if (float.IsNaN(target.x) || float.IsNaN(target.y))
+        {
+            luFirst = true;
+            var t2 = Fit(true);
+            target = new Vector2(float.IsNaN(t2.x) ? c0.x : t2.x, float.IsNaN(t2.y) ? c0.y : t2.y);
+        }
+        float dist = Vector2.Distance(c0, target);
+        if (dist > 0.0001f)
+        {
+            cd.ScrollTo(target, dist / sec);
+            _s14CamDown = true;
+        }
+        Dbg.Log($"[솔] S#14 「안녕」 — 카메라 맞춤 ({c0.x:0.00}, {c0.y:0.00}) → ({target.x:0.00}, {target.y:0.00}) · 거리 {dist:0.00} · {sec}초 · 대화창 윗선 가운데에서 {topOff:0.00} · " +
+                  $"루 x {bl.min.x:0.00}~{bl.max.x:0.00} y {bl.min.y:0.00}~{bl.max.y:0.00} · 솔 x {bs.min.x:0.00}~{bs.max.x:0.00} y {bs.min.y:0.00}~{bs.max.y:0.00} · 루만 맞춤 {luFirst} · 대화창 {(panel != null)} · 프레임 {Time.frameCount} · t={Time.time:0.000}");
+    }
+
+    static Bounds BoundsOf(Transform t)
+    {
+        if (t == null) return default;
+        var sr = t.GetComponentInChildren<SpriteRenderer>();
+        return sr != null ? sr.bounds : new Bounds(t.position + Vector3.up * 0.5f, new Vector3(0.6f, 1f, 0f));
     }
 
     // 우편함 27 — 세라 시야의 「같은 방만」 판정이 S#14 트리거 안을 예외로 두려고 묻는다.
