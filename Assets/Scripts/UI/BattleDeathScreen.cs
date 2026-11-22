@@ -30,6 +30,13 @@ public class BattleDeathScreen : MonoBehaviour
     /// <summary>우편함 36 · 사용자 결정 2026-11-22 — 자동 넘김 끔. 입력(클릭 · 키)이 있어야만 넘어간다. true 로 바꾸면 예전처럼 <see cref="AutoAdvanceSeconds"/> 뒤 자동.</summary>
     public const bool AutoAdvanceEnabled = false;
 
+    // ── 우편함 38 · 사용자 결정 2026-11-23 — 본문 아래 작고 흐린 안내 한 줄(이 사망 화면에만 · BlackLineCard 는 그대로) ──
+    public const string HintText        = "Press any key";   // 나중에 바꿀 문구(지금은 고정 영어)
+    public const float  HintFontSize    = 14f;              // 본문 22 보다 작게
+    public const float  HintAlpha       = 0.5f;             // 목표 투명도
+    public const float  HintFadeSeconds = 0.3f;             // 입력 막기가 끝나는 프레임부터 · 실시간
+    public const float  HintGapPx       = 8f;               // 본문 한 줄 높이 + 이만큼 아래(640×360 기준)
+
     /// <summary>계정 단위 사망 횟수 키(F-9-2). 「모든 데이터 초기화」(PlayerPrefs.DeleteAll)로만 지워진다.</summary>
     public const string DeathCountKey = "Account.BattleDeathCount";
 
@@ -77,6 +84,7 @@ public class BattleDeathScreen : MonoBehaviour
         _line  = _card.GetComponentInChildren<TMP_Text>();
         if (_black != null) _black.color = new Color(0f, 0f, 0f, 0f);
         if (_black != null) _black.gameObject.AddComponent<DeathScreenClickCatcher>().Owner = this;   // 우편함 36
+        _hint = BuildHint();   // 우편함 38 — 처음엔 투명
 
         var pil = PlayerInputLock.Instance;
         if (pil != null) { pil.Lock(); _locked = true; }
@@ -119,10 +127,13 @@ public class BattleDeathScreen : MonoBehaviour
         _clicked = false;
 
         // ⑤ 입력 또는 자동 진행
+        //   우편함 38: 이 프레임부터 안내 한 줄이 HintFadeSeconds 에 걸쳐 0 → HintAlpha 로 나타난다(깜빡임 · 움직임 없음).
         float waited = 0f;
+        Dbg.Log($"[BattleDeathScreen] 입력 막기 끝 — 안내 나타나기 시작 · 프레임 {Time.frameCount}");
         while ((!AutoAdvanceEnabled || waited < AutoAdvanceSeconds) && !AdvanceRequested() && !_clicked)
         {
             waited += Time.unscaledDeltaTime;
+            if (_hint != null) _hint.alpha = HintAlpha * Mathf.Clamp01(waited / HintFadeSeconds);
             yield return null;
         }
 
@@ -137,6 +148,33 @@ public class BattleDeathScreen : MonoBehaviour
     }
 
     // 우편함 36: 실제 키 · 마우스(anyKeyDown)에 더해, 검증 장치가 넣는 Space · E · Enter(KeyInput)도 받는다. 실제 입력 판정은 그대로다.
+    /// <summary>
+    /// 우편함 38 — 본문(<see cref="_line"/>) 아래 안내 한 줄. 본문과 같은 글꼴 · 흰색 · 가운데 정렬 · <see cref="HintFontSize"/>.
+    /// 자리는 화면 가운데(본문 자리)에서 「본문 한 줄 높이 + <see cref="HintGapPx"/>」 아래 — 본문이 빈칸이어도 같은 자리다.
+    /// 검은 판(<see cref="_card"/>)의 자식이라 화면이 걷힐 때 같이 지워진다.
+    /// </summary>
+    TMP_Text BuildHint()
+    {
+        if (_card == null) return null;
+        var go = new GameObject("Hint");
+        go.transform.SetParent(_card.transform, false);
+        var t = go.AddComponent<TextMeshProUGUI>();
+        if (_line != null) { t.font = _line.font; t.fontSharedMaterial = _line.fontSharedMaterial; }
+        t.text = HintText;
+        t.fontSize = HintFontSize;
+        t.color = new Color(1f, 1f, 1f, 0f);
+        t.alignment = TextAlignmentOptions.Center;
+        t.raycastTarget = false;
+        float bodyLine = _line != null ? _line.GetPreferredValues("Ag가").y : BlackLineCard.FontSize * 1.2f;
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+        rt.anchoredPosition = new Vector2(0f, -(bodyLine + HintGapPx));
+        Dbg.Log($"[BattleDeathScreen] 안내 자리 — 본문 한 줄 높이 {bodyLine:0.0} + {HintGapPx} 아래 · 크기 {HintFontSize} · 목표 투명도 {HintAlpha}");
+        return t;
+    }
+    TMP_Text _hint;
+
     static bool AdvanceRequested() => Input.anyKeyDown   // 키 · 마우스 버튼 모두
         || KeyInput.GetKeyDown(KeyCode.Space) || KeyInput.GetKeyDown(KeyCode.E) || KeyInput.GetKeyDown(KeyCode.Return);
 
