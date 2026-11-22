@@ -73,12 +73,16 @@ public class SolNPC : MonoBehaviour
 
         // 루의 걸음이 멈추는 순간 카메라도 멈춘다(D 541). 루는 솔 쪽을 본다 — 솔은 처음부터 루를 보고 있었다.
         CameraDirector.Instance?.Hold();
+        // 우편함 27 · 사용자 결정 2026-11-22 — 루가 솔과 다른 방(C3 출구 길 입구)에서 발동하면 솔의 방으로 넘어가 솔을 보여 준다.
+        // 같은 방이면 카메라를 움직이지 않는다. 대사가 끝나면 아래 ClearShowRoom 으로 루의 방에 돌아온다.
+        VillageRoomCamera.Instance?.ShowRoomOf(transform.position);
         FaceToward(lu, transform.position);
 
         yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
 
         bool interrupted = !_greeting;
         _greeting = false;
+        VillageRoomCamera.Instance?.ClearShowRoom();
         CameraDirector.Instance?.Track();
 
         if (interrupted)
@@ -88,6 +92,23 @@ public class SolNPC : MonoBehaviour
             yield break;
         }
         GameState.hasMerchantMetAtSquare = true;
+    }
+
+    // 우편함 27 — 세라 시야의 「같은 방만」 판정이 S#14 트리거 안을 예외로 두려고 묻는다.
+    static readonly System.Collections.Generic.List<SolNPC> _all = new System.Collections.Generic.List<SolNPC>();
+    void OnEnable()  { if (!_all.Contains(this)) _all.Add(this); }
+    void OnDisable() { _all.Remove(this); }
+
+    /// <summary>그 점이 어느 솔의 extraTriggerAreas(S#14 트리거) 안이면 true.</summary>
+    public static bool AnyTriggerAreaContains(Vector2 p)
+    {
+        foreach (var s in _all)
+        {
+            if (s == null || s.extraTriggerAreas == null) continue;
+            foreach (var a in s.extraTriggerAreas)
+                if (a != null && a.enabled && a.gameObject.activeInHierarchy && a.OverlapPoint(p)) return true;
+        }
+        return false;
     }
 
     /// <summary>루(PlayerStats)의 발 위치가 extraTriggerAreas 중 하나 안이면 루의 콜라이더. 없으면 null.</summary>

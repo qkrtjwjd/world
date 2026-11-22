@@ -14,8 +14,14 @@ using UnityEngine.SceneManagement;
 /// <item>방 경계를 넘으면 「마을방_넘김_초」 동안 옆 방으로 스크롤한다. 조작 · 순찰 · 시간은 멈추지 않는다. 경계 위 왕복은 「마을방_여유」로 막는다.</item>
 /// <item>컷신(고정 · 스크롤)은 예전대로 두고, 추적으로 돌아오는 프레임에 방 카메라로 돌아온다.</item>
 /// <item>세라가 루의 방과 길로 이어진 옆 방에 있으면 그 방으로 통하는 길 입구(방 경계 위)의 빛이 세라와 그 입구 사이 거리로만 밝아진다.
-///       세라가 루의 방에 들어오는 프레임에 꺼진다. 입구마다 Point Light 2D 하나 — 전역 조명 · 화면 색 효과 · 머티리얼 · 정렬 레이어는 건드리지 않는다.
-///       발각 판정과 무관하다.</item>
+///       세라가 루의 방에 들어오면 「길입구빛_켜짐꺼짐_초」에 걸쳐 사라진다. 발각 판정과 무관하다.
+///       우편함 27(사용자 결정 2026-11-22): 2D 빛 대신 입구마다 반투명 빛 그림(SpriteRenderer) 하나 — 가운데가 진하고 가장자리로 투명해지는
+///       단색 그라데이션(코드로 만든 투명도 텍스처 · 집 세라 빛무리와 같은 방식)에 황금색을 곱하고 밝기는 알파로 낸다.
+///       머티리얼은 프로젝트에 이미 있는 URP 「Sprite-Unlit-Default」(Resources/Items/apple 이 쓰는 것)를 그대로 빌린다 — 새 머티리얼 · 셰이더 없음.
+///       전역 조명 · 화면 색 효과 · 정렬 레이어는 건드리지 않는다(같은 정렬 레이어 안 순서 값만).</item>
+/// <item>우편함 27: S#14 처럼 루가 아닌 다른 방을 보여 줘야 하는 컷신은 <see cref="ShowRoomOf"/> 로 그 방으로 넘어가고
+///       <see cref="ClearShowRoom"/> 로 루의 방에 돌아온다(넘김과 같은 방식 · 같은 시간).</item>
+/// <item>우편함 27: 「마을발각_같은방만」이 1이면 세라 시야는 루와 같은 방일 때만 쌓인다(<see cref="BlocksSight"/>).</item>
 /// </list>
 /// 씬 파일에는 없다 — MapScene 에 「마을 카메라 경계」 구역이 있으면 씬 로드 때 스스로 생긴다.
 /// </summary>
@@ -31,15 +37,18 @@ public class VillageRoomCamera : MonoBehaviour
     float[] _xs, _ys;   // 열 경계 6(왼 → 오른) · 행 경계 5(위 → 아래, A 가 위)
     float _hysteresis, _scrollSeconds;
     float _lightMax, _lightFar, _lightRadius, _lightFade;
+    float _glowSize; int _glowOrder;
     Color _lightColor;
     bool _enabledValue;
+    bool _sameRoomOnly;
 
     // 상태
     Rect _village;
     int _cur = -1;
+    int _shown = -1;   // ShowRoomOf 로 보여 주는 방(없으면 −1)
     Transform _lu;
 
-    class Entrance { public int a, b; public Vector2 p; public Light2D light; public float now; }
+    class Entrance { public int a, b; public Vector2 p; public SpriteRenderer glow; public float now; }
     readonly List<Entrance> _entrances = new List<Entrance>();
     bool _entrancesBuilt;
 
@@ -81,10 +90,13 @@ public class VillageRoomCamera : MonoBehaviour
         _scrollSeconds = Mathf.Max(0.01f, V("마을방_넘김_초", 0.3f));
         _lightMax    = Mathf.Max(0f, V("길입구빛_최대세기", 0.7f));
         _lightFar    = Mathf.Max(0.01f, V("길입구빛_0되는거리", 20f));
-        _lightRadius = Mathf.Max(0.1f, V("길입구빛_반경", 3f));
+        _lightRadius = Mathf.Max(0.1f, V("길입구빛_반경", 3f));   // 우편함 27 부터 사용 안 함(2D 빛을 그림으로 바꿈)
         _lightFade   = Mathf.Max(0.01f, V("길입구빛_켜짐꺼짐_초", 0.3f));
         _lightColor  = new Color(V("길입구빛_색_R", 0.98f), V("길입구빛_색_G", 0.85f), V("길입구빛_색_B", 0.45f), 1f);
-        Dbg.Log($"[마을방] 켬 — 돌담 {_village} · 방 20개 · 넘김 {_scrollSeconds}초 · 여유 {_hysteresis}");
+        _glowSize    = Mathf.Max(0.1f, V("길입구빛_그림크기", 3f));
+        _glowOrder   = Mathf.RoundToInt(V("길입구빛_정렬순서", 1f));
+        _sameRoomOnly = V("마을발각_같은방만", 1f) >= 0.5f;
+        Dbg.Log($"[마을방] 켬 — 돌담 {_village} · 방 20개 · 넘김 {_scrollSeconds}초 · 여유 {_hysteresis} · 같은 방만 발각 {_sameRoomOnly}");
     }
 
     void OnDestroy() { if (Instance == this) Instance = null; }
@@ -141,10 +153,54 @@ public class VillageRoomCamera : MonoBehaviour
         Vector2 lu = Lu.position;
         if (!_village.Contains(lu)) return false;
         UpdateRoom(lu);
+        if (_shown >= 0) { room = RoomRect(_shown); return true; }   // 우편함 27 — 컷신이 보여 달라는 방(넘김 방식 그대로)
         if (!Tracking()) { passThrough = true; return false; }
         room = RoomRect(_cur);
         return true;
     }
+
+    /// <summary>
+    /// 우편함 27 · S#14 — 그 점이 든 방이 루의 방과 다르면 그 방으로 넘어가 보여 준다(넘김과 같은 방식 · 「마을방_넘김_초」).
+    /// 같은 방이거나 마을 밖이면 아무것도 하지 않는다(카메라를 움직이지 않는다). 넘어갔으면 true.
+    /// </summary>
+    public bool ShowRoomOf(Vector2 p)
+    {
+        if (!_enabledValue || Lu == null) return false;
+        Vector2 lu = Lu.position;
+        if (!_village.Contains(lu)) return false;
+        UpdateRoom(lu);
+        int g = RoomOf(p);
+        if (g < 0 || g == _cur) return false;
+        _shown = g;
+        Dbg.Log($"[마을방] 컷신 — {RoomName(_cur)} 에서 {RoomName(g)} 를 보여 줌");
+        return true;
+    }
+
+    /// <summary>우편함 27 — <see cref="ShowRoomOf"/> 를 풀어 루의 방으로 돌아온다(넘김과 같은 방식).</summary>
+    public void ClearShowRoom()
+    {
+        if (_shown < 0) return;
+        Dbg.Log($"[마을방] 컷신 끝 — {RoomName(_shown)} 에서 루의 방 {CurrentRoomName} 로");
+        _shown = -1;
+    }
+
+    public string ShownRoomName => _shown >= 0 ? RoomName(_shown) : "-";
+
+    /// <summary>
+    /// 우편함 27 · E-85-4 — 세라 시야를 막아야 하면 true: 「마을발각_같은방만」 1 · 방 카메라 추적 중 ·
+    /// 세라와 루가 둘 다 마을 안 · 서로 다른 방(각자 발 위치로 판정). 컷신 중(추적이 아닐 때)과
+    /// <paramref name="luInException"/>(S#14 트리거 안)은 지금 처리 그대로(false).
+    /// </summary>
+    public bool BlocksSight(Vector2 sera, Vector2 lu, bool luInException)
+    {
+        if (!_sameRoomOnly || !_enabledValue || luInException) return false;
+        if (_shown >= 0 || !Tracking()) return false;
+        int rs = RoomOf(sera), rl = RoomOf(lu);
+        return rs >= 0 && rl >= 0 && rs != rl;
+    }
+
+    /// <summary>시험용 — 스위치를 바꾼다(값 에셋은 그대로).</summary>
+    public bool SameRoomOnly { get => _sameRoomOnly; set => _sameRoomOnly = value; }
 
     bool Tracking()
     {
@@ -173,7 +229,9 @@ public class VillageRoomCamera : MonoBehaviour
                 if (!c.isTrigger && !c.transform.IsChildOf(Lu)) return false;
             return true;
         }
-        Light2D template = SeraPatrol.Instance != null ? SeraPatrol.Instance.GetComponentInChildren<Light2D>(true) : null;
+        Sprite glowSprite = MakeGlowSprite();
+        Material unlit = FindUnlitSpriteMaterial();
+        if (unlit == null) Debug.LogWarning("[마을방] Sprite-Unlit-Default 머티리얼을 못 찾음(Resources/Items/apple) — 길 입구 빛 그림은 기본 머티리얼로 그린다");
         void Scan(int a, int b, Vector2 from, Vector2 to)
         {
             const float step = 0.25f;
@@ -189,7 +247,7 @@ public class VillageRoomCamera : MonoBehaviour
                 {
                     float end = free ? s : s - step;
                     var e = new Entrance { a = a, b = b, p = from + dir * ((runStart + end) * 0.5f) };
-                    e.light = MakeLight(e.p, template, $"길 입구 빛 {RoomName(a)}-{RoomName(b)}");
+                    e.glow = MakeGlow(e.p, glowSprite, unlit, $"길 입구 빛 {RoomName(a)}-{RoomName(b)}");
                     _entrances.Add(e);
                     runStart = -1f;
                 }
@@ -207,32 +265,51 @@ public class VillageRoomCamera : MonoBehaviour
         Dbg.Log($"[마을방] 길 입구 {_entrances.Count}곳: {string.Join(" ", names)}");
     }
 
-    static readonly FieldInfo SortingLayersField = typeof(Light2D).GetField("m_ApplyToSortingLayers", BindingFlags.Instance | BindingFlags.NonPublic);
-
-    Light2D MakeLight(Vector2 p, Light2D template, string lightName)
+    /// <summary>
+    /// 가운데가 진하고 가장자리로 갈수록 투명해지는 흰 원 — 투명도 그라데이션 한 장(명령 27 이 이것만 허용).
+    /// 집 세라 빛무리(<c>SeraLightDirector.CreateFloorGlow</c>)와 같은 식(알파 = (1 − r)²).
+    /// </summary>
+    static Sprite MakeGlowSprite()
     {
-        var go = new GameObject(lightName);
+        const int size = 64;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "길 입구 빛 [Auto]" };
+        var px = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f;
+                float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(a * a * 255f));
+            }
+        tex.SetPixels32(px);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);   // 1유닛 크기 — 크기는 localScale
+    }
+
+    /// <summary>프로젝트에 이미 있는 빛을 받지 않는 스프라이트 머티리얼(URP Sprite-Unlit-Default). 새로 만들지 않는다.</summary>
+    static Material FindUnlitSpriteMaterial()
+    {
+        var prefab = Resources.Load<GameObject>("Items/apple");
+        var sr = prefab != null ? prefab.GetComponentInChildren<SpriteRenderer>(true) : null;
+        var m = sr != null ? sr.sharedMaterial : null;
+        return m != null && m.shader != null && m.shader.name == "Universal Render Pipeline/2D/Sprite-Unlit-Default" ? m : null;
+    }
+
+    SpriteRenderer MakeGlow(Vector2 p, Sprite sprite, Material unlit, string glowName)
+    {
+        var go = new GameObject(glowName);
         go.transform.SetParent(transform, false);
         go.transform.position = new Vector3(p.x, p.y, 0f);
-        go.SetActive(false);
-        var l = go.AddComponent<Light2D>();
-        l.lightType = Light2D.LightType.Point;
-        if (template != null)
-        {
-            l.blendStyleIndex = template.blendStyleIndex;
-            l.falloffIntensity = template.falloffIntensity;
-            if (SortingLayersField != null) SortingLayersField.SetValue(l, template.targetSortingLayers.Clone());
-        }
-        l.pointLightInnerRadius = 0f;
-        l.pointLightOuterRadius = _lightRadius;
-        l.pointLightInnerAngle = 360f;
-        l.pointLightOuterAngle = 360f;
-        l.color = _lightColor;
-        l.intensity = 0f;
-        l.shadowsEnabled = false;
-        l.enabled = false;
-        go.SetActive(true);
-        return l;
+        go.transform.localScale = new Vector3(_glowSize, _glowSize, 1f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        if (unlit != null) sr.sharedMaterial = unlit;
+        sr.sortingLayerID = 0;          // 마을 길 · 블록 · 건물과 같은 Default 레이어
+        sr.sortingOrder = _glowOrder;   // 길 · 블록(0 · −1) 위 · 인물(60) 아래
+        var c = _lightColor; c.a = 0f;
+        sr.color = c;
+        sr.enabled = false;
+        return sr;
     }
 
     /// <summary>입구 빛의 지금 세기 중 가장 큰 값과 그 자리. 시험 · 기록용.</summary>
@@ -262,11 +339,12 @@ public class VillageRoomCamera : MonoBehaviour
             float want = 0f;
             bool here = seraRoom >= 0 && seraRoom != _cur && ((e.a == _cur && e.b == seraRoom) || (e.b == _cur && e.a == seraRoom));
             if (here) want = _lightMax * Mathf.Clamp01(1f - Vector2.Distance(s, e.p) / _lightFar);
-            if (seraRoom == _cur) e.now = 0f;   // 세라가 루의 방에 들어오는 프레임에 꺼진다
-            else e.now = Mathf.MoveTowards(e.now, want, rate * Time.deltaTime);
-            e.light.intensity = e.now;
+            // 우편함 27 — 세라가 루의 방에 들어오면 want 0 으로 「길입구빛_켜짐꺼짐_초」에 걸쳐 사라진다(전에는 그 프레임에 바로 0).
+            e.now = Mathf.MoveTowards(e.now, want, rate * Time.deltaTime);
+            var c = _lightColor; c.a = Mathf.Clamp01(e.now);   // 밝기 = 알파(황금색 × 알파)
+            e.glow.color = c;
             bool on = e.now > 0.0001f;
-            if (e.light.enabled != on) e.light.enabled = on;
+            if (e.glow.enabled != on) e.glow.enabled = on;
         }
     }
 }

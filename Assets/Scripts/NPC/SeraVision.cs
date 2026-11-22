@@ -200,6 +200,12 @@ public class SeraVision : MonoBehaviour
 
         PlayerInSight = CanSeePlayer();
 
+        // 우편함 27 · E-85-4 — 마을에서는 루와 같은 방에 있을 때만 쌓는다. 다른 방이면 「시야를 벗어났을 때」와 같은 처리.
+        // 컷신 중 · S#14 트리거 안은 지금 처리 그대로(VillageRoomCamera.BlocksSight 가 false). 집 · 숲은 방 카메라가 없어 그대로.
+        if (PlayerInSight && VillageRoomCamera.Instance != null &&
+            VillageRoomCamera.Instance.BlocksSight(transform.position, _player.position, SolNPC.AnyTriggerAreaContains(_player.position)))
+            PlayerInSight = false;
+
         if (!PlayerInSight)
         {
             _timeInSight = 0f;
