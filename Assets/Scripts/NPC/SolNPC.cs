@@ -226,8 +226,15 @@ public class SolNPC : MonoBehaviour
         Dbg.Log($"[솔] S#14 첫 대사 시작 — 프레임 {Time.frameCount} · t={Time.time:0.000}");
         // 우편함 32 · D-S#14 ※ · E-87-2 · F-3-7 — 루의 걸음이 멈추는(카메라가 멈추는) 이 프레임에 솔 조우 소리. 「안녕」이 뜨는 프레임에 끊는다.
         PlayEncounterSound();
+        // 우편함 33: 「안녕」 대사창이 뜨는 프레임에 카메라를 살짝 아래로(루 · 솔이 대화창 위에 보이게). 대화가 끝나면 아래 Track() 이 방 자리로 되돌린다.
+        _s14CamWaiting = true;
+        DialogueLogRecorder.OnEntryAdded -= OnS14FirstLineCamera;
+        DialogueLogRecorder.OnEntryAdded += OnS14FirstLineCamera;
 
         yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
+
+        if (_s14CamWaiting) { _s14CamWaiting = false; DialogueLogRecorder.OnEntryAdded -= OnS14FirstLineCamera; }
+        if (_s14CamDown) { _s14CamDown = false; Dbg.Log($"[솔] S#14 대화 끝 — 카메라 방 자리로 — 프레임 {Time.frameCount} · t={Time.time:0.000}"); }
 
         StopEncounterSound("대화 끝");   // 「안녕」이 뜨지 않고 끝난 경우(끊긴 인사 등)의 안전장치 — 이미 끊겼으면 아무것도 안 한다
         bool interrupted = !_greeting;
@@ -287,6 +294,26 @@ public class SolNPC : MonoBehaviour
         var es = DialogueLogRecorder.Entries;
         string line = es.Count > 0 ? es[es.Count - 1].speaker + ": " + es[es.Count - 1].text : "";
         Dbg.Log($"[솔] S#14 조우 소리 정지 — 프레임 {Time.frameCount} · t={Time.time:0.000} · {why} · 대사 「{line}」 · 재생 중이었음 {wasPlaying}");
+    }
+
+    // ── 우편함 33 — S#14 대화 중 카메라를 살짝 아래로 ──
+    //   거리 = 값 「S14_대화카메라_아래_거리」(유닛) · 이동 시간 = 「마을방_넘김_초」(마을 방 넘김과 같은 값 · 0.3). 줌은 그대로.
+    //   돌아올 때는 GreetRoutine 끝의 CameraDirector.Track() → 마을 방 카메라의 방 넘김 보간(같은 0.3초)으로 방 자리에 선다.
+    bool _s14CamWaiting, _s14CamDown;
+
+    void OnS14FirstLineCamera()
+    {
+        _s14CamWaiting = false;
+        DialogueLogRecorder.OnEntryAdded -= OnS14FirstLineCamera;
+        var cd = CameraDirector.Instance; var cam = Camera.main;
+        if (cd == null || cam == null || !_greeting) return;
+        float d = MoveValues.Get("S14_대화카메라_아래_거리", 0.7f);
+        float sec = Mathf.Max(0.01f, MoveValues.Get("마을방_넘김_초", 0.3f));
+        if (d <= 0f) return;
+        Vector2 from = cam.transform.position;
+        cd.ScrollTo(from + Vector2.down * d, d / sec);
+        _s14CamDown = true;
+        Dbg.Log($"[솔] S#14 「안녕」 — 카메라 아래로 {d} · {sec}초 · 프레임 {Time.frameCount} · t={Time.time:0.000} · 카메라 ({from.x:0.00}, {from.y:0.00})");
     }
 
     // 우편함 27 — 세라 시야의 「같은 방만」 판정이 S#14 트리거 안을 예외로 두려고 묻는다.

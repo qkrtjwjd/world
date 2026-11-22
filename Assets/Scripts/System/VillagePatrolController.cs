@@ -130,10 +130,42 @@ public class VillagePatrolController : MonoBehaviour
     {
         if (_captured || _handlingSighting) return;
 
+        // 우편함 33: 대화 중(S#14 등)에는 발각 대사 · 결과를 내지 않고 세라만 잠깐 멈췄다 걷는다. 그 접근이 끝날 때까지(시야를 벗어날 때까지)는 다시 받지 않는다.
+        if (_dialogueSightBusy) return;
+        if (YarnDialogue.IsRunning) { StartCoroutine(DialogueSightPauseRoutine()); return; }
+
         int round = SeraPatrol.Instance != null ? SeraPatrol.Instance.RoundNumber : 1;
 
         if (round <= 1) StartCoroutine(FirstSightingRoutine());
         else            StartCoroutine(CaptureRoutine());
+    }
+
+    // ── 우편함 33 — 대화 중 발각 판정이 참이 된 경우 ──
+    bool _dialogueSightBusy;
+
+    /// <summary>
+    /// 대화 중에 발각 판정이 참이 되면: 발각 대사 · 결과 없이 세라가 그 자리에서 「마을_대화중발각_멈춤_초」(1.0) 멈췄다가 순찰을 이어 간다.
+    /// 고개 돌림 · 빛 · 아이콘 · 소리 없음. 다시 걷기 시작한 뒤 루가 시야를 한 번 벗어날 때까지(판정 거짓) 다음 멈춤 · 발각을 받지 않는다.
+    /// 대화가 끝난 뒤에 이 발각을 다시 처리하지 않는다.
+    /// </summary>
+    IEnumerator DialogueSightPauseRoutine()
+    {
+        _dialogueSightBusy = true;
+        var patrol = SeraPatrol.Instance;
+        float sec = MoveValues.Get("마을_대화중발각_멈춤_초", 1.0f);
+        bool pausedByMe = patrol != null && !patrol.Paused;
+        if (pausedByMe) patrol.SetPaused(true);
+        Dbg.Log($"[마을순찰] 대화 중 발각 무시 · 세라 {sec}초 멈춤 {(patrol != null ? (Vector2)patrol.transform.position : Vector2.zero)}");
+        float t = 0f;
+        while (t < sec) { t += Time.deltaTime; yield return null; }
+        if (pausedByMe && patrol != null) patrol.SetPaused(false);
+        Dbg.Log($"[마을순찰] 대화 중 발각 멈춤 끝 — 세라 다시 걷기 {(patrol != null ? (Vector2)patrol.transform.position : Vector2.zero)}");
+
+        var vision = patrol != null ? patrol.GetComponentInChildren<SeraVision>() : null;
+        if (vision != null)
+            yield return new WaitUntil(() => vision == null || !vision.PlayerInSight);
+        _dialogueSightBusy = false;
+        Dbg.Log("[마을순찰] 대화 중 발각 — 루가 시야를 벗어남(다음 판정을 다시 받음)");
     }
 
     /// <summary>
