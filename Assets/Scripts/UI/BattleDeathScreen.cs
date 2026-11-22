@@ -12,7 +12,7 @@ using UnityEngine.SceneManagement;
 /// <item>암전 <see cref="BlackoutSeconds"/>. 전투 BGM 을 끊는다.</item>
 /// <item>검은 화면 가운데 문장 한 줄. 이름창 · 포트레이트 · 인형화 수치 · 소리 없음(F-9-4).</item>
 /// <item>문장이 뜬 뒤 <see cref="InputBlockSeconds"/> 동안 입력을 받지 않는다 — 연타가 화면을 넘기지 않게.</item>
-/// <item>입력 → 마지막 저장 지점(<see cref="SaveManager.ReturnToLastRabbit"/>). 입력이 없으면 <see cref="AutoAdvanceSeconds"/> 뒤 자동.</item>
+/// <item>입력 → 마지막 저장 지점(<see cref="SaveManager.ReturnToLastRabbit"/>). 입력이 없으면 기다린다(우편함 36 — 자동 넘김은 <see cref="AutoAdvanceEnabled"/> 로 끔).</item>
 /// </list>
 /// <para>확인창을 띄우지 않는다. BE#01 · BE#02 의 엔딩 화면 UI 와 공유하지 않는다(F-9-1 ※).
 /// 인형화 100 배드 엔딩에도 쓰지 않는다(C-2-6) — 숲 전투에서 쓰러졌을 때만 부른다.</para>
@@ -27,6 +27,8 @@ public class BattleDeathScreen : MonoBehaviour
     public const float BlackoutSeconds    = 0.5f;
     public const float InputBlockSeconds  = 0.8f;
     public const float AutoAdvanceSeconds = 5f;
+    /// <summary>우편함 36 · 사용자 결정 2026-11-22 — 자동 넘김 끔. 입력(클릭 · 키)이 있어야만 넘어간다. true 로 바꾸면 예전처럼 <see cref="AutoAdvanceSeconds"/> 뒤 자동.</summary>
+    public const bool AutoAdvanceEnabled = false;
 
     /// <summary>계정 단위 사망 횟수 키(F-9-2). 「모든 데이터 초기화」(PlayerPrefs.DeleteAll)로만 지워진다.</summary>
     public const string DeathCountKey = "Account.BattleDeathCount";
@@ -74,6 +76,7 @@ public class BattleDeathScreen : MonoBehaviour
         _black = _card.GetComponentInChildren<UnityEngine.UI.Image>();
         _line  = _card.GetComponentInChildren<TMP_Text>();
         if (_black != null) _black.color = new Color(0f, 0f, 0f, 0f);
+        if (_black != null) _black.gameObject.AddComponent<DeathScreenClickCatcher>().Owner = this;   // 우편함 36
 
         var pil = PlayerInputLock.Instance;
         if (pil != null) { pil.Lock(); _locked = true; }
@@ -110,11 +113,14 @@ public class BattleDeathScreen : MonoBehaviour
         Dbg.Log($"[BattleDeathScreen] 사망 {count}회째 — {key}");
 
         // ④ 입력 차단
-        yield return new WaitForSecondsRealtime(InputBlockSeconds);
+        //   우편함 36: 이 동안 들어온 주입 입력(KeyInput · 클릭 받개)도 버린다 — 실제 키처럼 막힌 동안 누른 것은 넘김으로 남지 않는다.
+        float blocked = 0f;
+        while (blocked < InputBlockSeconds) { AdvanceRequested(); _clicked = false; blocked += Time.unscaledDeltaTime; yield return null; }
+        _clicked = false;
 
         // ⑤ 입력 또는 자동 진행
         float waited = 0f;
-        while (waited < AutoAdvanceSeconds && !AdvanceRequested())
+        while ((!AutoAdvanceEnabled || waited < AutoAdvanceSeconds) && !AdvanceRequested() && !_clicked)
         {
             waited += Time.unscaledDeltaTime;
             yield return null;
@@ -130,7 +136,13 @@ public class BattleDeathScreen : MonoBehaviour
         }
     }
 
-    static bool AdvanceRequested() => Input.anyKeyDown;   // 키 · 마우스 버튼 모두
+    // 우편함 36: 실제 키 · 마우스(anyKeyDown)에 더해, 검증 장치가 넣는 Space · E · Enter(KeyInput)도 받는다. 실제 입력 판정은 그대로다.
+    static bool AdvanceRequested() => Input.anyKeyDown   // 키 · 마우스 버튼 모두
+        || KeyInput.GetKeyDown(KeyCode.Space) || KeyInput.GetKeyDown(KeyCode.E) || KeyInput.GetKeyDown(KeyCode.Return);
+
+    /// <summary>우편함 36 — 검은 판의 UI 클릭(원격 플레이 장치 「클릭」 · EventSystem)을 받았다.</summary>
+    bool _clicked;
+    internal void NotifyClicked() { _clicked = true; }
 
     /// <summary>복귀할 씬이 올라오면 화면을 걷는다. 그 뒤 페이드 인은 TransitionManager 가 맡는다.</summary>
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
