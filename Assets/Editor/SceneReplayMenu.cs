@@ -42,5 +42,7 @@ public static class SceneReplayMenu
     [MenuItem(Root + "S16 쿠루 재회")]              static void S16()  => Go("S16");
     [MenuItem(Root + "S17D 쿠루 앞장")]             static void S17D() => Go("S17D");
     [MenuItem(Root + "S19D 쿠루 퇴장")]             static void S19D() => Go("S19D");
+    [MenuItem(Root + "S17E 루 앞장 · 쿠루 멈춤")]    static void S17E() => Go("S17E");
+    [MenuItem(Root + "S19E 놓아준 뒤")]            static void S19E() => Go("S19E");
     [MenuItem(Root + "S21 결계 데모 끝")]           static void S21()  => Go("S21");
 }

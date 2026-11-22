@@ -54,6 +54,9 @@ public static class SceneReplay
             _entries.Add(new Entry { Id = "S16", Scene = "MapScene", What = "숲 — 쿠루 재회 앞(대사는 넘긴다)", Setup = () => ForestAt(new Vector2(-18.9f, -40.4f), join: false) });
             _entries.Add(new Entry { Id = "S17D", Scene = "MapScene", What = "숲 — 늑대 1 정화 뒤 마무리 노드(쿠루 앞장)", Setup = () => ForestNode(new Vector2(-18.3f, -43.6f), "Forest_Wolf_KillEnd") });
             _entries.Add(new Entry { Id = "S19D", Scene = "MapScene", What = "숲 — 늑대 2 처치 뒤 마무리 노드(쿠루 퇴장)", Setup = () => ForestNode(new Vector2(-21.3f, -45.0f), "Forest_Wolf2_KillEnd") });
+            // 우편함 34 — 놓아주기(정화) 갈래 마무리 노드. S17D · S19D 와 같은 방식(필드 늑대 끄기 · 쿠루 합류 · 그 노드부터).
+            _entries.Add(new Entry { Id = "S17E", Scene = "MapScene", What = "숲 — 늑대 1 쓰다듬기로 끝낸 뒤 마무리 노드(루 앞장 · 쿠루 0.8초 멈춤)", Setup = () => ForestNode(new Vector2(-18.3f, -43.6f), "Forest_Wolf_PurifyEnd") });
+            _entries.Add(new Entry { Id = "S19E", Scene = "MapScene", What = "숲 — 늑대 2 놓아준 뒤 마무리 노드(쿠루 천천히 다가옴)", Setup = () => ForestNode(new Vector2(-21.3f, -45.0f), "Forest_Wolf2_SpareEnd") });
             _entries.Add(new Entry { Id = "S21", Scene = "MapScene", What = "숲 — 결계 앞 데모 종료 연출(ForcePlay)", Setup = () => Barrier() });
             return _entries;
         }

@@ -100,7 +100,8 @@ public class BattleDeathScreen : MonoBehaviour
         PlayerPrefs.Save();
         string key  = LineKeyFor(count);
         string text = LocalizationManager.Instance != null ? LocalizationManager.Instance.GetText(key) : key;
-        if (string.IsNullOrEmpty(text) || text == key)
+        // 우편함 34: 빈 문자열("")은 사용자가 문장을 비워 둔 것이다 — 오류 없이 글자 없이 지나간다. 키가 없을 때만 오류.
+        if (text == null || text == key)
         {
             Debug.LogError($"[BattleDeathScreen] UI 문자열 표에 '{key}' 가 없습니다 — Resources/Localization 을 확인하세요(F-9-2).");
             text = "";
