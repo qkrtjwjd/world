@@ -226,6 +226,10 @@ public class SolNPC : MonoBehaviour
         Dbg.Log($"[솔] S#14 첫 대사 시작 — 프레임 {Time.frameCount} · t={Time.time:0.000}");
         // 우편함 32 · D-S#14 ※ · E-87-2 · F-3-7 — 루의 걸음이 멈추는(카메라가 멈추는) 이 프레임에 솔 조우 소리. 「안녕」이 뜨는 프레임에 끊는다.
         PlayEncounterSound();
+        // 우편함 37 · 사용자 결정 2026-11-23 「루가 멈추면 바로 C4 방으로」 — 루가 C3 · C4 경계에서 멈춰 카메라가 다른 방(C3)에 있으면,
+        //   이 프레임에 카메라를 솔의 방(C4) 자리로 「마을방_넘김_초」(0.3)에 걸쳐 옮긴다. 같은 방이면 아무것도 안 한다.
+        //   방 한 칸이 화면 한 장이라 루가 경계에 서 있으면 C4 방 자리에서도 루가 화면 끝에 걸린다 — 루 그림이 다 보일 만큼(「S14_대화카메라_여유」)만 덜 옮긴다.
+        S14MoveToSolRoom(lu);
         // 우편함 33: 「안녕」 대사창이 뜨는 프레임에 카메라를 살짝 아래로(루 · 솔이 대화창 위에 보이게). 대화가 끝나면 아래 Track() 이 방 자리로 되돌린다.
         _s14CamWaiting = true;
         DialogueLogRecorder.OnEntryAdded -= OnS14FirstLineCamera;
@@ -253,6 +257,12 @@ public class SolNPC : MonoBehaviour
         StopEncounterSound("대화 끝");   // 「안녕」이 뜨지 않고 끝난 경우(끊긴 인사 등)의 안전장치 — 이미 끊겼으면 아무것도 안 한다
         bool interrupted = !_greeting;
         _greeting = false;
+        // 우편함 37: 대화가 끝나면 돌아가는 방을 솔의 방(C4)으로 정한다 — 루가 경계에 서 있어도 C3 로 튕기지 않는다. 그다음은 평소 방 규칙.
+        var roomsEnd = VillageRoomCamera.Instance;
+        if (roomsEnd != null)
+        {
+            roomsEnd.SetCurrentRoomOf(transform.position);
+        }
         CameraDirector.Instance?.Track();
 
         if (interrupted)
@@ -314,6 +324,34 @@ public class SolNPC : MonoBehaviour
     //   거리 = 값 「S14_대화카메라_아래_거리」(유닛) · 이동 시간 = 「마을방_넘김_초」(마을 방 넘김과 같은 값 · 0.3). 줌은 그대로.
     //   돌아올 때는 GreetRoutine 끝의 CameraDirector.Track() → 마을 방 카메라의 방 넘김 보간(같은 0.3초)으로 방 자리에 선다.
     bool _s14CamWaiting, _s14CamDown;
+
+    /// <summary>
+    /// 우편함 37 — S#14 멈춤 프레임. 카메라가 솔의 방이 아닌 방에 있으면 솔의 방 자리로 옮긴다(직선 · 「마을방_넘김_초」).
+    /// 루 그림(좌우 · 위아래)이 화면 안에 「S14_대화카메라_여유」 남게 그 자리에서 필요한 만큼만 덜 옮긴다. 줌 그대로.
+    /// 「안녕」부터는 35번 맞춤(S14CameraFit)이 이 자리에서 출발한다.
+    /// </summary>
+    void S14MoveToSolRoom(Transform lu)
+    {
+        var rooms = VillageRoomCamera.Instance; var cd = CameraDirector.Instance; var cam = Camera.main;
+        if (rooms == null || cd == null || cam == null) return;
+        Vector2 c0 = cam.transform.position;
+        Rect solRoom = rooms.RoomRectOf(transform.position);
+        if (solRoom.width <= 0f || rooms.RoomOf(c0) == rooms.RoomOf(transform.position)) return;
+        float m = MoveValues.Get("S14_대화카메라_여유", 0.5f);
+        float sec = Mathf.Max(0.01f, MoveValues.Get("마을방_넘김_초", 0.3f));
+        float h = cam.orthographicSize, w = h * cam.aspect;
+        Vector2 target = solRoom.center;
+        Bounds bl = BoundsOf(lu);
+        if (lu != null)
+        {
+            target.x = Mathf.Clamp(target.x, bl.max.x + m - w, bl.min.x - m + w);
+            target.y = Mathf.Clamp(target.y, bl.max.y + m - h, bl.min.y - m + h);
+        }
+        float dist = Vector2.Distance(c0, target);
+        if (dist < 0.0001f) return;
+        cd.ScrollTo(target, dist / sec);
+        Dbg.Log($"[솔] S#14 멈춤 — 카메라를 솔의 방 {rooms.RoomNameOf(transform.position)} 자리로 ({c0.x:0.00}, {c0.y:0.00}) → ({target.x:0.00}, {target.y:0.00}) · 방 가운데 ({solRoom.center.x:0.00}, {solRoom.center.y:0.00}) · 루 x {bl.min.x:0.00}~{bl.max.x:0.00} · {sec}초 · 프레임 {Time.frameCount} · t={Time.time:0.000}");
+    }
 
     void OnS14FirstLineCamera()
     {

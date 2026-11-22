@@ -152,6 +152,18 @@ public class VillageRoomCamera : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 우편함 37 — 지금 방(루의 방으로 보는 방)을 그 점이 든 방으로 정한다. 그다음부터는 평소 규칙(경계 + 「마을방_여유」)대로 바뀐다.
+    /// S#14 가 끝난 뒤 루가 C3 · C4 경계에 서 있어도 C4(솔의 방)로 돌아가게 쓴다. 마을 밖 점이면 아무것도 안 한다.
+    /// </summary>
+    public void SetCurrentRoomOf(Vector2 p)
+    {
+        int g = RoomOf(p);
+        if (g < 0 || g == _cur) return;
+        Dbg.Log($"[마을방] 지금 방을 {RoomName(g)} 로 정함(이전 {(_cur >= 0 ? RoomName(_cur) : "-")})");
+        _cur = g;
+    }
+
     void UpdateRoom(Vector2 lu)
     {
         int raw = RoomAt(lu);
