@@ -31,7 +31,8 @@ public class BattleDeathScreen : MonoBehaviour
     public const bool AutoAdvanceEnabled = false;
 
     // ── 우편함 38 · 사용자 결정 2026-11-23 — 본문 아래 작고 흐린 안내 한 줄(이 사망 화면에만 · BlackLineCard 는 그대로) ──
-    public const string HintText        = "Press any key";   // 나중에 바꿀 문구(지금은 고정 영어)
+    public const string HintText        = "Press any key";   // 우편함 40: ko.json 「death_screen.hint」가 없을 때만 쓰는 값
+    const string KeyHint = "death_screen.hint";             // 우편함 40 — 안내 문구 키(빈칸이면 안내를 띄우지 않는다)
     public const float  HintFontSize    = 14f;              // 본문 22 보다 작게
     public const float  HintAlpha       = 0.5f;             // 목표 투명도
     public const float  HintFadeSeconds = 0.3f;             // 입력 막기가 끝나는 프레임부터 · 실시간
@@ -156,11 +157,19 @@ public class BattleDeathScreen : MonoBehaviour
     TMP_Text BuildHint()
     {
         if (_card == null) return null;
+        // 우편함 40: 문구는 ko.json 「death_screen.hint」. 키가 없으면 HintText + 경고 한 줄 · 빈칸이면 안내를 만들지 않는다.
+        string hintText = HintText;
+        var lm = LocalizationManager.Instance;
+        string got = lm != null ? lm.GetText(KeyHint) : KeyHint;
+        if (got == null || got == KeyHint)
+            Debug.LogWarning($"[BattleDeathScreen] UI 문자열 표에 '{KeyHint}' 가 없어 기본 안내 「{HintText}」를 씁니다.");
+        else if (got.Length == 0) { Dbg.Log("[BattleDeathScreen] 안내 문구가 빈칸 — 안내를 띄우지 않습니다."); return null; }
+        else hintText = got;
         var go = new GameObject("Hint");
         go.transform.SetParent(_card.transform, false);
         var t = go.AddComponent<TextMeshProUGUI>();
         if (_line != null) { t.font = _line.font; t.fontSharedMaterial = _line.fontSharedMaterial; }
-        t.text = HintText;
+        t.text = hintText;
         t.fontSize = HintFontSize;
         t.color = new Color(1f, 1f, 1f, 0f);
         t.alignment = TextAlignmentOptions.Center;

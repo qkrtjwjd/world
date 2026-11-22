@@ -52,6 +52,7 @@
   "death_screen": {
     "first": "",
     "repeat_a": "",
-    "repeat_b": ""
+    "repeat_b": "",
+    "hint": "Press any key"
   }
 }
