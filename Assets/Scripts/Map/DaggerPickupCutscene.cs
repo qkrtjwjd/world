@@ -110,7 +110,7 @@ public class DaggerPickupCutscene : MonoBehaviour
         // D 문단 403 [UI][튜토리얼] — 정본 문구 + 조작키. 한 번만 띄우고 강제하지 않는다(404).
         // 2026-09-27: yarn 의 show_objective "[튜토리얼]" 은 뒤이은 목표에 덮여 보이지 않았고 저널에 목표로 남았다 → 이 힌트 하나로 통일.
         HintManager.ShowHint("dagger_filter",
-            $"단검을 뽑으면 진짜가 보입니다. [{SettingsManager.Instance?.keyDagger ?? KeyCode.F}]", 5f);
+            $"단검을 뽑으면 현실이 보입니다. [{SettingsManager.Instance?.keyDagger ?? KeyCode.F}]", 5f);
 
         RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
