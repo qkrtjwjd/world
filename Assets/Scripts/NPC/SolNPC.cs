@@ -67,8 +67,26 @@ public class SolNPC : MonoBehaviour
         // 우편함 30 · 사용자 결정 2026-11-22 — 솔은 루와 같은 방(마을 방 카메라의 방)에 있을 때만 말한다.
         // 출구 길 입구(C3) 쪽 트리거 범위에서는 발동하지 않는다 — 그 범위는 아래 출구 길 멈춤이 쓴다.
         if (!LuInSolRoom()) return;
+        // 우편함 39 · 사용자 결정 2026-11-23 — 루 그림 전체가 솔의 방 경계에서 「S14_발동_방안쪽_거리」 이상 안쪽에 들어온 첫 프레임에만 발동한다.
+        //   (경계에서 멈추면 방 카메라 화면 끝에 루가 걸린다 — 37번.) 방 카메라가 없으면(숲) 예전 그대로.
+        if (!LuDeepInSolRoom()) return;
 
         StartCoroutine(GreetRoutine(hit.transform));
+    }
+
+    /// <summary>
+    /// 우편함 39 — 루 그림(SpriteRenderer 경계)이 솔의 방 사각형을 「S14_발동_방안쪽_거리」만큼 안으로 줄인 사각형 안에 다 들어 있는가.
+    /// 방 카메라가 없거나 방을 모르면 true(예전 그대로).
+    /// </summary>
+    bool LuDeepInSolRoom()
+    {
+        var rooms = VillageRoomCamera.Instance;
+        if (rooms == null || PlayerStats.Instance == null) return true;
+        Rect r = rooms.RoomRectOf(transform.position);
+        if (r.width <= 0f) return true;
+        float d = MoveValues.Get("S14_발동_방안쪽_거리", 1.0f);
+        Bounds b = BoundsOf(PlayerStats.Instance.transform);
+        return b.min.x >= r.xMin + d && b.max.x <= r.xMax - d && b.min.y >= r.yMin + d && b.max.y <= r.yMax - d;
     }
 
     // ─── 우편함 30 — 같은 방 · 출구 길 멈춤 · 반짝임 ────────────────────────────
