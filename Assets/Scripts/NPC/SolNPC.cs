@@ -75,10 +75,27 @@ public class SolNPC : MonoBehaviour
         CameraDirector.Instance?.Hold();
         // 우편함 27 · 사용자 결정 2026-11-22 — 루가 솔과 다른 방(C3 출구 길 입구)에서 발동하면 솔의 방으로 넘어가 솔을 보여 준다.
         // 같은 방이면 카메라를 움직이지 않는다. 대사가 끝나면 아래 ClearShowRoom 으로 루의 방에 돌아온다.
-        VillageRoomCamera.Instance?.ShowRoomOf(transform.position);
+        bool moved = VillageRoomCamera.Instance != null && VillageRoomCamera.Instance.ShowRoomOf(transform.position);
         FaceToward(lu, transform.position);
+        Dbg.Log($"[솔] S#14 발동 — 프레임 {Time.frameCount} · t={Time.time:0.000} · 카메라 넘김 {moved}");
 
-        yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
+        // 우편함 28 · 사용자 결정 2026-11-22 — 카메라가 실제로 솔의 방으로 넘어갈 때만, 넘김이 끝난 프레임에 첫 대사를 띄운다.
+        // 기다리는 동안 루는 멈춰 서 있고 조작권은 돌아오지 않는다(잠금). 넘김이 끝나지 않으면 「S14_첫대사_최대대기_초」 뒤 그대로 시작.
+        // 카메라가 움직이지 않으면(같은 방) 예전처럼 이 프레임에 바로 시작한다.
+        var waitLock = moved ? YarnDialogue.LockPlayer() : null;
+        if (moved)
+        {
+            float limit = Time.time + Mathf.Max(0f, MoveValues.Get("S14_첫대사_최대대기_초", 1f));
+            while (!VillageRoomCamera.Instance.ShownRoomInView && Time.time < limit && !_hidden) yield return null;
+        }
+
+        if (!_hidden)
+        {
+            Dbg.Log($"[솔] S#14 첫 대사 시작 — 프레임 {Time.frameCount} · t={Time.time:0.000}");
+            yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
+        }
+        else _greeting = false;   // 기다리는 사이 세라가 와서 솔이 사라졌다 — 아래 끊긴 인사 처리로
+        YarnDialogue.UnlockPlayer(waitLock);
 
         bool interrupted = !_greeting;
         _greeting = false;

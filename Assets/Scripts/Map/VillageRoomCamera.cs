@@ -187,6 +187,25 @@ public class VillageRoomCamera : MonoBehaviour
     public string ShownRoomName => _shown >= 0 ? RoomName(_shown) : "-";
 
     /// <summary>
+    /// 우편함 28 — <see cref="ShowRoomOf"/> 로 넘어간 화면이 그 방 안에 다 들어왔으면(넘김이 끝났으면) true.
+    /// 보여 주는 방이 없으면 true. 읽기만 한다.
+    /// </summary>
+    public bool ShownRoomInView
+    {
+        get
+        {
+            if (_shown < 0) return true;
+            var cam = Camera.main;
+            if (cam == null) return true;
+            float h = cam.orthographicSize, w = h * cam.aspect;
+            Vector2 c = cam.transform.position;
+            Rect r = RoomRect(_shown);
+            const float eps = 0.02f;
+            return c.x - w >= r.xMin - eps && c.x + w <= r.xMax + eps && c.y - h >= r.yMin - eps && c.y + h <= r.yMax + eps;
+        }
+    }
+
+    /// <summary>
     /// 우편함 27 · E-85-4 — 세라 시야를 막아야 하면 true: 「마을발각_같은방만」 1 · 방 카메라 추적 중 ·
     /// 세라와 루가 둘 다 마을 안 · 서로 다른 방(각자 발 위치로 판정). 컷신 중(추적이 아닐 때)과
     /// <paramref name="luInException"/>(S#14 트리거 안)은 지금 처리 그대로(false).
