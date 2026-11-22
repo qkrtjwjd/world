@@ -138,6 +138,14 @@ public class SeraVisionDisplay : MonoBehaviour
         // SeraVision.Update 가 facing 을 갱신한 뒤에 그린다. 같은 프레임의 판정과 그림이
         // 어긋나면 "보이는 곳 밖인데 잡혔다" 가 된다.
         if (_vision == null || _mesh == null) return;
+        // 우편함 30 · 사용자 결정 2026-11-22(직접 플레이) — 부채꼴 표시를 끈다. 판정(SeraVision) · 그림자 끌림은 그대로.
+        // 값 「세라시야_표시」 0 = 그리지 않음 · 1 = 예전처럼. 지우지 않고 스위치로만 끈다.
+        if (MoveValues.Get("세라시야_표시", 1f) < 0.5f)
+        {
+            if (_renderer != null && _renderer.enabled) _renderer.enabled = false;
+            return;
+        }
+        if (_renderer != null && !_renderer.enabled && isActiveAndEnabled) _renderer.enabled = true;
         UpdateMesh();
     }
 

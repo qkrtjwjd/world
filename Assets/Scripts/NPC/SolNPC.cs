@@ -53,6 +53,8 @@ public class SolNPC : MonoBehaviour
 
     void Update()
     {
+        UpdateSparkle();   // 우편함 30 — 숨겨져 있어도 반짝임 판단은 한다(솔의 각설탕 자리)
+
         bool seraHere = SeraIsHere();
         if (seraHere != _hidden) SetHidden(seraHere);
         if (_hidden) return;
@@ -62,8 +64,152 @@ public class SolNPC : MonoBehaviour
         Collider2D hit = Physics2D.OverlapCircle(transform.position, autoTriggerRadius, playerLayer);
         if (hit == null) hit = LuInExtraArea();
         if (hit == null) return;
+        // 우편함 30 · 사용자 결정 2026-11-22 — 솔은 루와 같은 방(마을 방 카메라의 방)에 있을 때만 말한다.
+        // 출구 길 입구(C3) 쪽 트리거 범위에서는 발동하지 않는다 — 그 범위는 아래 출구 길 멈춤이 쓴다.
+        if (!LuInSolRoom()) return;
 
         StartCoroutine(GreetRoutine(hit.transform));
+    }
+
+    // ─── 우편함 30 — 같은 방 · 출구 길 멈춤 · 반짝임 ────────────────────────────
+
+    /// <summary>방 카메라가 없으면(숲 등) 예전처럼 true. 있으면 루와 솔의 발 위치가 같은 방일 때만 true.</summary>
+    bool LuInSolRoom()
+    {
+        var rooms = VillageRoomCamera.Instance;
+        if (rooms == null || PlayerStats.Instance == null) return true;
+        int a = rooms.RoomOf(PlayerStats.Instance.transform.position), b = rooms.RoomOf(transform.position);
+        return a < 0 || b < 0 || a == b;
+    }
+
+    /// <summary>S#14 를 아직 보지 않았는가(끊긴 인사는 못 본 것으로 친다).</summary>
+    bool BeforeGreeting => !_hasGreeted || _greeting;
+
+    float _turnUntil = -1f, _nextTurnAt = -1f;
+    ClearSky.SimplePlayerController _turnLock;
+    BoxCollider2D _exitStop;
+    Rect _exitStopSpan;   // x 범위 · y = 멈춤 선(yMax)
+    bool _exitStopTried;
+
+    /// <summary>
+    /// S#14 전에만 켜는 보이지 않는 멈춤 — extraTriggerAreas 의 아래 끝(= 출구 길 위쪽 끝) 바로 아래 얇은 정적 콜라이더(루에게만 · 실행 중 생성).
+    /// x 범위는 트리거 범위 왼쪽 끝 ~ 솔의 방 왼쪽 경계(= 솔과 다른 방 쪽만). 세라는 transform 으로 걸어 이 벽에 막히지 않는다.
+    /// Default 레이어 — 세라 시야 차단(obstacleMask)에 걸리지 않게.
+    /// </summary>
+    void BuildExitStop()
+    {
+        _exitStopTried = true;
+        var rooms = VillageRoomCamera.Instance;
+        if (rooms == null || extraTriggerAreas == null) return;
+        Rect solRoom = rooms.RoomRectOf(transform.position);
+        foreach (var a in extraTriggerAreas)
+        {
+            if (a == null) continue;
+            Bounds b = a.bounds;
+            float x0 = b.min.x, x1 = Mathf.Min(b.max.x, solRoom.width > 0f ? solRoom.xMin : b.max.x);
+            if (x1 <= x0) continue;
+            float stopY = b.min.y;
+            var go = new GameObject("S#14 전 출구 길 멈춤 [Auto]");
+            go.layer = 0;
+            go.transform.position = new Vector3((x0 + x1) * 0.5f, stopY - 0.1f, 0f);
+            _exitStop = go.AddComponent<BoxCollider2D>();
+            _exitStop.size = new Vector2(x1 - x0, 0.2f);
+            _exitStop.enabled = false;
+            _exitStopSpan = Rect.MinMaxRect(x0, stopY - 0.2f, x1, stopY);
+            Dbg.Log($"[솔] S#14 전 출구 길 멈춤 선 y {stopY:0.00} · x {x0:0.00}~{x1:0.00}");
+            return;
+        }
+    }
+
+    /// <summary>
+    /// S#14 전, 루가 멈춤 선에 닿은 채 아래로 가려 하면(걷는 중 · 아래를 봄) 광장(솔) 쪽을 보고 「출구길_솔전_돌아봄_초」 서 있다가 조작권이 돌아온다.
+    /// 연속은 「출구길_솔전_간격_초」 간격. 글자 · 소리 · 카메라 · 강제 이동 없음.
+    /// </summary>
+    void FixedUpdate()
+    {
+        if (extraTriggerAreas == null || extraTriggerAreas.Length == 0 || PlayerStats.Instance == null) return;
+        if (VillageRoomCamera.Instance == null) return;
+        if (!_exitStopTried) BuildExitStop();
+        if (_exitStop == null) return;
+        bool on = BeforeGreeting;
+        if (_exitStop.enabled != on) _exitStop.enabled = on;
+        if (!on || _turnUntil >= 0f || Time.time < _nextTurnAt) return;
+
+        var lu = PlayerStats.Instance.transform;
+        var rb = lu.GetComponent<Rigidbody2D>();
+        Vector2 p = rb != null ? rb.position : (Vector2)lu.position;
+        if (p.x < _exitStopSpan.xMin || p.x > _exitStopSpan.xMax || Mathf.Abs(p.y - _exitStopSpan.yMax) > 0.06f) return;
+        var ctrl = lu.GetComponent<ClearSky.SimplePlayerController>();
+        var anim = lu.GetComponent<Animator>();
+        bool pushingDown = ctrl != null && ctrl.IsMoving && anim != null && anim.GetInteger("dir") == 0;
+        if (pushingDown) StartCoroutine(TurnTowardSquare(lu));
+    }
+
+    IEnumerator TurnTowardSquare(Transform lu)
+    {
+        float hold = Mathf.Max(0f, MoveValues.Get("출구길_솔전_돌아봄_초", 0.8f));
+        _turnUntil = Time.time + hold;
+        _turnLock = YarnDialogue.LockPlayer();
+        var rb = lu.GetComponent<Rigidbody2D>();
+        if (rb != null) rb.linearVelocity = Vector2.zero;
+        FaceToward(lu, transform.position);
+        Dbg.Log($"[솔] S#14 전 출구 길 멈춤 — 광장 쪽을 봄 · 프레임 {Time.frameCount} · t={Time.time:0.000} · 루 ({lu.position.x:0.00}, {lu.position.y:0.00})");
+        while (Time.time < _turnUntil) yield return null;
+        YarnDialogue.UnlockPlayer(_turnLock);
+        _turnLock = null;
+        _turnUntil = -1f;
+        _nextTurnAt = Time.time + Mathf.Max(0f, MoveValues.Get("출구길_솔전_간격_초", 1f) - hold);
+    }
+
+    SpriteRenderer _sparkle;
+    bool _sparkleTried;
+
+    /// <summary>
+    /// S#14 전 · 루가 솔의 방 서쪽 이웃 방(C3)에 있는 동안, 두 방 사이 길 입구에서 그 방 쪽으로 「솔반짝임_입구에서」 들어온 바닥에
+    /// 작은 흰 반짝임 하나(솔의 각설탕이 빛을 받는 느낌 · 임시 그림 = 코드 투명도 그라데이션 · 기존 Unlit 머티리얼).
+    /// </summary>
+    void UpdateSparkle()
+    {
+        var rooms = VillageRoomCamera.Instance;
+        if (extraTriggerAreas == null || extraTriggerAreas.Length == 0 || rooms == null) return;
+        if (!_sparkleTried)
+        {
+            _sparkleTried = true;
+            Rect solRoom = rooms.RoomRectOf(transform.position);
+            if (solRoom.width <= 0f) return;
+            Vector2 west = new Vector2(solRoom.xMin - 1f, solRoom.center.y);
+            if (!rooms.TryGetEntrance(west, transform.position, out Vector2 ent)) return;
+            float inset = MoveValues.Get("솔반짝임_입구에서", 1f);
+            var go = new GameObject("솔 반짝임 [Auto]");
+            go.transform.position = new Vector3(ent.x - inset, ent.y, 0f);
+            float size = MoveValues.Get("솔반짝임_크기", 0.6f);
+            go.transform.localScale = new Vector3(size, size, 1f);
+            _sparkle = go.AddComponent<SpriteRenderer>();
+            _sparkle.sprite = VillageRoomCamera.SharedGlowSprite();
+            var mat = VillageRoomCamera.SharedUnlitMaterial();
+            if (mat != null) _sparkle.sharedMaterial = mat;
+            _sparkle.sortingLayerID = 0;
+            _sparkle.sortingOrder = Mathf.RoundToInt(MoveValues.Get("길입구빛_정렬순서", 1f));
+            _sparkle.color = new Color(1f, 1f, 1f, 0f);
+            _sparkle.enabled = false;
+            Dbg.Log($"[솔] 반짝임 자리 ({go.transform.position.x:0.00}, {go.transform.position.y:0.00}) · 입구 ({ent.x:0.00}, {ent.y:0.00})");
+        }
+        if (_sparkle == null) return;
+        bool show = BeforeGreeting && PlayerStats.Instance != null &&
+                    rooms.RoomOf(PlayerStats.Instance.transform.position) == rooms.RoomOf(_sparkle.transform.position);
+        if (_sparkle.enabled != show) _sparkle.enabled = show;
+        if (!show) return;
+        float lo = MoveValues.Get("솔반짝임_알파_최소", 0.25f), hi = MoveValues.Get("솔반짝임_알파_최대", 0.6f);
+        float period = Mathf.Max(0.01f, MoveValues.Get("솔반짝임_주기_초", 1.6f));
+        float k = 0.5f - 0.5f * Mathf.Cos(Time.time * Mathf.PI * 2f / period);
+        _sparkle.color = new Color(1f, 1f, 1f, Mathf.Lerp(lo, hi, k));
+    }
+
+    void OnDestroy()
+    {
+        if (_sparkle != null) Destroy(_sparkle.gameObject);
+        if (_exitStop != null) Destroy(_exitStop.gameObject);
+        if (_turnLock != null) { YarnDialogue.UnlockPlayer(_turnLock); _turnLock = null; }
     }
 
     IEnumerator GreetRoutine(Transform lu)
@@ -73,33 +219,16 @@ public class SolNPC : MonoBehaviour
 
         // 루의 걸음이 멈추는 순간 카메라도 멈춘다(D 541). 루는 솔 쪽을 본다 — 솔은 처음부터 루를 보고 있었다.
         CameraDirector.Instance?.Hold();
-        // 우편함 27 · 사용자 결정 2026-11-22 — 루가 솔과 다른 방(C3 출구 길 입구)에서 발동하면 솔의 방으로 넘어가 솔을 보여 준다.
-        // 같은 방이면 카메라를 움직이지 않는다. 대사가 끝나면 아래 ClearShowRoom 으로 루의 방에 돌아온다.
-        bool moved = VillageRoomCamera.Instance != null && VillageRoomCamera.Instance.ShowRoomOf(transform.position);
+        // 우편함 30 · 사용자 결정 2026-11-22 — 27 · 28번의 「솔의 방으로 미리 넘기기」(VillageRoomCamera.ShowRoomOf · ClearShowRoom ·
+        // 첫 대사 기다림)는 부르지 않는다. 솔은 루와 같은 방에서만 말하므로(Update) 카메라는 루의 방 그대로다. 함수는 남겨 둔다.
         FaceToward(lu, transform.position);
-        Dbg.Log($"[솔] S#14 발동 — 프레임 {Time.frameCount} · t={Time.time:0.000} · 카메라 넘김 {moved}");
+        Dbg.Log($"[솔] S#14 발동(루 멈춤) — 프레임 {Time.frameCount} · t={Time.time:0.000}");
+        Dbg.Log($"[솔] S#14 첫 대사 시작 — 프레임 {Time.frameCount} · t={Time.time:0.000}");
 
-        // 우편함 28 · 사용자 결정 2026-11-22 — 카메라가 실제로 솔의 방으로 넘어갈 때만, 넘김이 끝난 프레임에 첫 대사를 띄운다.
-        // 기다리는 동안 루는 멈춰 서 있고 조작권은 돌아오지 않는다(잠금). 넘김이 끝나지 않으면 「S14_첫대사_최대대기_초」 뒤 그대로 시작.
-        // 카메라가 움직이지 않으면(같은 방) 예전처럼 이 프레임에 바로 시작한다.
-        var waitLock = moved ? YarnDialogue.LockPlayer() : null;
-        if (moved)
-        {
-            float limit = Time.time + Mathf.Max(0f, MoveValues.Get("S14_첫대사_최대대기_초", 1f));
-            while (!VillageRoomCamera.Instance.ShownRoomInView && Time.time < limit && !_hidden) yield return null;
-        }
-
-        if (!_hidden)
-        {
-            Dbg.Log($"[솔] S#14 첫 대사 시작 — 프레임 {Time.frameCount} · t={Time.time:0.000}");
-            yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
-        }
-        else _greeting = false;   // 기다리는 사이 세라가 와서 솔이 사라졌다 — 아래 끊긴 인사 처리로
-        YarnDialogue.UnlockPlayer(waitLock);
+        yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
 
         bool interrupted = !_greeting;
         _greeting = false;
-        VillageRoomCamera.Instance?.ClearShowRoom();
         CameraDirector.Instance?.Track();
 
         if (interrupted)

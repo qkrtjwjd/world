@@ -103,6 +103,30 @@ public class VillageRoomCamera : MonoBehaviour
 
     static string RoomName(int g) => $"{(char)('A' + g / 5)}{g % 5 + 1}";
     Rect RoomRect(int g) { int r = g / 5, c = g % 5; return Rect.MinMaxRect(_xs[c], _ys[r + 1], _xs[c + 1], _ys[r]); }
+
+    // ─── 우편함 30 — 읽기용(솔의 출구 길 멈춤 · 반짝임이 쓴다) ─────────────────────
+
+    /// <summary>그 점이 든 방의 사각형(돌담 밖이면 빈 사각형).</summary>
+    public Rect RoomRectOf(Vector2 p) { int g = RoomOf(p); return g >= 0 ? RoomRect(g) : default; }
+
+    /// <summary>두 점이 든 두 방 사이 길 입구(첫 번째). 입구를 아직 안 쟀으면 지금 잰다(루가 있을 때만).</summary>
+    public bool TryGetEntrance(Vector2 inA, Vector2 inB, out Vector2 at)
+    {
+        at = default;
+        int a = RoomOf(inA), b = RoomOf(inB);
+        if (a < 0 || b < 0 || a == b) return false;
+        if (!_entrancesBuilt && Lu != null) BuildEntrances();
+        foreach (var e in _entrances)
+            if ((e.a == a && e.b == b) || (e.a == b && e.b == a)) { at = e.p; return true; }
+        return false;
+    }
+
+    static Sprite _sharedGlow;
+    /// <summary>길 입구 빛과 같은 코드 투명도 그라데이션(흰색 · 1유닛). 한 장을 같이 쓴다.</summary>
+    public static Sprite SharedGlowSprite() => _sharedGlow != null ? _sharedGlow : (_sharedGlow = MakeGlowSprite());
+
+    /// <summary>길 입구 빛과 같은 기존 Unlit 스프라이트 머티리얼(새로 만들지 않음 · 없으면 null).</summary>
+    public static Material SharedUnlitMaterial() => FindUnlitSpriteMaterial();
     int RoomAt(Vector2 p)
     {
         int c = 0, r = 0;
