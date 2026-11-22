@@ -224,9 +224,12 @@ public class SolNPC : MonoBehaviour
         FaceToward(lu, transform.position);
         Dbg.Log($"[솔] S#14 발동(루 멈춤) — 프레임 {Time.frameCount} · t={Time.time:0.000}");
         Dbg.Log($"[솔] S#14 첫 대사 시작 — 프레임 {Time.frameCount} · t={Time.time:0.000}");
+        // 우편함 32 · D-S#14 ※ · E-87-2 · F-3-7 — 루의 걸음이 멈추는(카메라가 멈추는) 이 프레임에 솔 조우 소리. 「안녕」이 뜨는 프레임에 끊는다.
+        PlayEncounterSound();
 
         yield return YarnDialogue.PlayAndWait(autoGreetNode, true);
 
+        StopEncounterSound("대화 끝");   // 「안녕」이 뜨지 않고 끝난 경우(끊긴 인사 등)의 안전장치 — 이미 끊겼으면 아무것도 안 한다
         bool interrupted = !_greeting;
         _greeting = false;
         CameraDirector.Instance?.Track();
@@ -238,6 +241,52 @@ public class SolNPC : MonoBehaviour
             yield break;
         }
         GameState.hasMerchantMetAtSquare = true;
+    }
+
+    // ── 우편함 32 — S#14 솔 조우 소리(높이가 거의 같은 두 음이 살짝 어긋나 겹쳐 울리는 소리 · 사람이 만드는 파일 · 지금은 없음) ──
+    //   파일: Assets/Sound/sol_wave_encounter.(wav|ogg) → AudioManager 의 sounds 에 이 이름으로 등록하면 그때부터 울린다. 없으면 조용히 건너뛴다.
+    //   볼륨 = 값 「S14_솔조우소리_볼륨」(0.4) × 설정 효과음 볼륨. 끊을 때 페이드 없음. 파일이 「안녕」보다 먼저 끝나면 그대로 끝난다.
+    public const string EncounterSfxName = "sol_wave_encounter";
+    AudioSource _encounterSrc;
+    bool _encounterWaiting;
+
+    void PlayEncounterSound()
+    {
+        _encounterWaiting = true;
+        DialogueLogRecorder.OnEntryAdded -= OnEncounterLine;
+        DialogueLogRecorder.OnEntryAdded += OnEncounterLine;
+        var am = AudioManager.Instance;
+        if (am == null || !am.TryGetSound(EncounterSfxName, out var clip) || clip == null)
+        {
+            Dbg.Log($"[솔] S#14 조우 소리 재생 호출 — 프레임 {Time.frameCount} · t={Time.time:0.000} · '{EncounterSfxName}' 파일이 없어 건너뜀(임시 · 파일 대기)");
+            return;
+        }
+        if (_encounterSrc == null)
+        {
+            _encounterSrc = gameObject.AddComponent<AudioSource>();
+            _encounterSrc.playOnAwake = false;
+            _encounterSrc.loop = false;
+            _encounterSrc.spatialBlend = 0f;
+        }
+        float vol = MoveValues.Get("S14_솔조우소리_볼륨", 0.4f) * (SettingsManager.Instance?.sfxVolume ?? 1f) * AudioManager.MuffleFactor;
+        _encounterSrc.clip = clip;
+        _encounterSrc.volume = vol;
+        _encounterSrc.Play();
+        Dbg.Log($"[솔] S#14 조우 소리 재생 호출 — 프레임 {Time.frameCount} · t={Time.time:0.000} · '{EncounterSfxName}' · 볼륨 {vol:0.00} · 길이 {clip.length:0.00}초");
+    }
+
+    void OnEncounterLine() => StopEncounterSound("「안녕」 대사창");
+
+    void StopEncounterSound(string why)
+    {
+        if (!_encounterWaiting) return;
+        _encounterWaiting = false;
+        DialogueLogRecorder.OnEntryAdded -= OnEncounterLine;
+        bool wasPlaying = _encounterSrc != null && _encounterSrc.isPlaying;
+        if (_encounterSrc != null) _encounterSrc.Stop();
+        var es = DialogueLogRecorder.Entries;
+        string line = es.Count > 0 ? es[es.Count - 1].speaker + ": " + es[es.Count - 1].text : "";
+        Dbg.Log($"[솔] S#14 조우 소리 정지 — 프레임 {Time.frameCount} · t={Time.time:0.000} · {why} · 대사 「{line}」 · 재생 중이었음 {wasPlaying}");
     }
 
     // 우편함 27 — 세라 시야의 「같은 방만」 판정이 S#14 트리거 안을 예외로 두려고 묻는다.
