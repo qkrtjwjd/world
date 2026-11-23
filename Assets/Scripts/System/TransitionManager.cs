@@ -182,6 +182,18 @@ public class TransitionManager : MonoBehaviour
     }
 
     /// <summary>
+    /// 우편함 47 — 검정 페이드를 그 프레임에 걷는다(전환 연출 없음). 처음 켠 타이틀과 같은 상태로 둔다 —
+    /// 알파 0 · 입력 막지 않음 · 오브젝트 꺼짐. <see cref="FadeToBlack"/> 만 하고 씬을 넘긴 쪽(데모 종료 화면)이 다음 씬 첫 프레임에 부른다.
+    /// </summary>
+    public void ClearFadeNow()
+    {
+        if (!fadeOverlay) return;
+        fadeOverlay.alpha = 0f;
+        fadeOverlay.blocksRaycasts = false;
+        fadeOverlay.gameObject.SetActive(false);
+    }
+
+    /// <summary>
     /// 검은 화면으로 페이드 아웃 → 씬 로드 → 새 씬에서 페이드 인.
     /// </summary>
     public void DoSceneTransition(string sceneName, float fadeDuration = -1f)

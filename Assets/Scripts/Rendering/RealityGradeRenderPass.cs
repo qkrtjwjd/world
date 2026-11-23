@@ -55,9 +55,17 @@ public class RealityGradeRenderPass : ScriptableRenderPass
         _material.SetFloat(PropSpreadInvert, 0f);
     }
 
+    /// <summary>
+    /// 우편함 47 — 데모 종료 화면을 본 뒤의 타이틀만 채도 0(E-80). <see cref="DemoEndTitle"/> 가 씬을 불러올 때마다 정한다.
+    /// 피처 인스턴스가 첫 렌더 때 생기므로 정적 값으로 두고 그릴 때마다 머티리얼에 싣는다.
+    /// </summary>
+    public static bool ForceGray;
+    private static readonly int PropForceGray = Shader.PropertyToID("_ForceGray");
+
     public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
     {
         if (_material == null) return;
+        _material.SetFloat(PropForceGray, ForceGray ? 1f : 0f);
 
         var resourceData = frameData.Get<UniversalResourceData>();
         var cameraData   = frameData.Get<UniversalCameraData>();

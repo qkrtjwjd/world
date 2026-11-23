@@ -1213,6 +1213,7 @@ public class ForestBarrierDirector : MonoBehaviour
 
         GameObject card = BuildEndCard(CurrentPuppetization());
         Image hand = AddEndHand(card, CurrentPuppetization());   // 우편함 46 항목 9 — 글자와 함께 떠오른다
+        DemoEndTitle.MarkSeen();                                 // 우편함 47 — 이 화면을 본 뒤의 타이틀은 색 · 소리가 빠진다(E-80)
 
         // 한 줄이 검은 화면 위로 천천히 떠오른다. 문구는 그대로다 — 크레딧을 올리지 않는다.
         var line = card != null ? card.GetComponentInChildren<TextMeshProUGUI>() : null;
@@ -1269,6 +1270,9 @@ public class ForestBarrierDirector : MonoBehaviour
         AudioManager.Instance?.StopLoop(musicBoxLoop);
         AudioManager.Instance?.StopLoop(birdsongLoop);
         Dbg.Log($"[S#21] 타이틀로 — 오르골 · 새소리 끊음 · 프레임 {Time.frameCount}");
+        // 우편함 47 — EndDemo 의 FadeToBlack 은 다음 씬에서 걷히지 않는다(TransitionManager 는 DoSceneTransition 일 때만 걷는다).
+        //   타이틀 첫 프레임에 그 자리에서 걷는다 — 처음 켠 타이틀과 같은 방식(전환 연출 없음).
+        DemoEndTitle.ClearFadeOnNextLoad();
         UnityEngine.SceneManagement.SceneManager.LoadScene(nextScene);
     }
 

@@ -5,6 +5,7 @@
 //   물결 안쪽은 _Gauge, 바깥쪽은 _SpreadOuterGauge(전환 전 값)를 쓰고, 물결 가장자리에 황금 테를 얹는다.
 // _SpreadInvert(우편함 46): 1 이면 안팎을 바꾼다 — 물결 바깥(화면 가장자리)이 새 값(_Gauge), 안쪽이 전환 전 값.
 //   반지름을 줄여 가면 가장자리에서 안쪽으로 번진다(S#21C 「금방 갈게」). 0 이면 예전과 같다.
+// _ForceGray(우편함 47): 1 이면 결과를 채도 0 으로 — 데모 종료 화면을 본 뒤의 타이틀 전용(DemoEndTitle). 0 이면 예전과 같다.
 
 Shader "Custom/RealityColorGrade"
 {
@@ -17,6 +18,7 @@ Shader "Custom/RealityColorGrade"
         _SpreadOuterGauge ("Gauge outside the wave", Range(0,1)) = 1
         _SpreadRim ("Rim color (rgb) · strength (a)", Color) = (1, 0.85, 0.45, 0.6)
         _SpreadInvert ("Spread Invert (0/1)", Float) = 0
+        _ForceGray ("Force Grayscale (0/1)", Float) = 0
     }
 
     SubShader
@@ -50,6 +52,7 @@ Shader "Custom/RealityColorGrade"
                 float _SpreadOuterGauge;
                 float4 _SpreadRim;
                 float _SpreadInvert;
+                float _ForceGray;
             CBUFFER_END
 
             // 번짐 가장자리를 물감처럼 울퉁불퉁하게 만드는 값 노이즈
@@ -151,6 +154,9 @@ Shader "Custom/RealityColorGrade"
                 c += _SpreadRim.rgb * (rim * _SpreadRim.a);
 
                 c = saturate(c);
+                // 우편함 47 — 데모 종료 뒤 타이틀(E-80). 1 이면 채도 0(밝기만 남긴다). 0 이면 예전과 같다.
+                if (_ForceGray > 0.5)
+                    c = dot(c, float3(0.299, 0.587, 0.114)).xxx;
                 return half4(c, orig.a);
             }
             ENDHLSL
