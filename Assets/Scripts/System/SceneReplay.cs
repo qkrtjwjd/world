@@ -49,6 +49,8 @@ public static class SceneReplay
                 _entries.Add(new Entry { Id = KitchenParts[k], Scene = "Home", What = $"집 · 아침 — {KitchenParts[k]} 부터 S#04H 까지", Setup = () => Kitchen(k) });
             }
             _entries.Add(new Entry { Id = "S06", Scene = "Home", What = "집 · 낮 — 세라 외출 뒤 현관 앞(손잡이는 E 로)", Setup = () => AfterBreakfast(new Vector2(-0.02f, -1.9f)) });
+            // 우편함 43 — 다락방 문이 열린 뒤 · 루가 다락 상자 바로 앞에서 상자를 보고 선 상태(상자는 E 로).
+            _entries.Add(new Entry { Id = "S10", Scene = "Home", What = "집 · 낮 — 다락방 안 상자 앞(상자는 E 로 · S#10~12)", Setup = () => AtticBox() });
             _entries.Add(new Entry { Id = "BE01", Scene = "Home", What = "집 · 낮 — 탈출 제한 시간을 1초로 줄여 BE#01 부터", Setup = () => BadEnding01() });
             _entries.Add(new Entry { Id = "S14", Scene = "MapScene", What = "마을 진입(순찰 1회차)", Setup = () => Nothing() });
             _entries.Add(new Entry { Id = "S16", Scene = "MapScene", What = "숲 — 쿠루 재회 앞(대사는 넘긴다)", Setup = () => ForestAt(new Vector2(-18.9f, -40.4f), join: false) });
@@ -184,6 +186,67 @@ public static class SceneReplay
         CameraFollow.Instance?.SetBound(null, snap: true);
         PlaceLu(luAt);
         yield break;
+    }
+
+    /// <summary>
+    /// 우편함 43 — S#10 직전. 다락방 문을 연 뒤의 상태만 맞춘다(열쇠를 쓰는 인형화 · 열쇠 소모 · 문 연출은 건너뛴다).
+    /// 루는 상자 오른쪽 바로 앞에 서서 왼쪽(상자)을 본다. 상자 상호작용은 시작하지 않는다.
+    /// </summary>
+    static IEnumerator AtticBox()
+    {
+        yield return AfterBreakfast(new Vector2(-0.02f, -1.9f));
+        GameState.isAtticKeyFound = true;
+
+        LockedDoorInteraction door = null;
+        foreach (var d in UnityEngine.Object.FindObjectsByType<LockedDoorInteraction>(FindObjectsInactive.Include))
+            if (d.targetLocation != null) { door = d; break; }
+        if (door == null) throw new Exception("다락방 문(LockedDoorInteraction) 없음");
+        // UnlockAttic 의 상태 부분만 — ConsumeKey(열쇠 · 인형화)와 문 연출은 하지 않는다.
+        typeof(LockedDoorInteraction).GetField("_unlocked", F)?.SetValue(door, true);
+        if (door.objectsToEnable != null) foreach (var o in door.objectsToEnable) if (o != null) o.SetActive(true);
+        if (door.objectsToDisable != null) foreach (var o in door.objectsToDisable) if (o != null) o.SetActive(false);
+        var doorTrigger = door.GetComponent<InteractionTrigger>();
+        if (doorTrigger != null) doorTrigger.enabled = false;
+        HouseClock.NoteAtticOpened();
+        yield return null;
+
+        var box = UnityEngine.Object.FindAnyObjectByType<AtticBoxInteraction>(FindObjectsInactive.Include);
+        if (box == null) throw new Exception("다락 상자(AtticBoxInteraction) 없음");
+        if (!box.gameObject.activeInHierarchy) throw new Exception("다락 상자가 꺼져 있음");
+        Bounds b = default; bool has = false;
+        foreach (var c in box.GetComponents<Collider2D>())
+            if (!c.isTrigger) { b = c.bounds; has = true; break; }
+        if (!has) foreach (var c in box.GetComponents<Collider2D>()) { b = c.bounds; has = true; break; }
+        if (!has) b = new Bounds(box.transform.position, Vector3.zero);
+        // 상자는 다락 왼쪽 아래 구석(아래 · 왼쪽 벽에 붙음)이라 오른쪽에서 다가간다.
+        // 루 발밑 = 상자 오른쪽 끝에서 루 반폭(콜라이더 0.56/2) + 틈만큼 오른쪽 · 루 몸 가운데가 상자 가운데 높이.
+        float gap = 0.04f, luHalfWidth = 0.28f, luHalfHeight = 0.215f;
+        var stand = new Vector2(b.max.x + luHalfWidth + gap, b.center.y - luHalfHeight);
+
+        var room = door.targetLocation.GetComponentInParent<RoomTransfer>();
+        PlaceLu(stand);
+        if (room != null)
+        {
+            room.EnterRoom();
+            CameraFollow.Instance?.SetBound(room.roomBound, snap: true);
+        }
+        FaceLeft();
+        var cut = UnityEngine.Object.FindAnyObjectByType<AtticDoorCutscene>();
+        if (cut != null) ObjectiveManager.Instance?.ShowObjective(cut.objectiveHeader, cut.objectiveBody);
+        Debug.Log($"[SceneReplay] S10 — 상자 {box.name} 경계 {b.min}~{b.max} · 루 {stand} · 방 {(room != null ? room.name : "-")}");
+        yield return null;
+    }
+
+    /// <summary>루가 왼쪽을 보게 한다(SimplePlayerController 의 방향 1 · 애니메이터 dir 1 · scale.x 양수 = 왼쪽).</summary>
+    static void FaceLeft()
+    {
+        var lu = PlayerStats.Instance != null ? PlayerStats.Instance.gameObject : GameObject.FindWithTag("Player");
+        if (lu == null) return;
+        var ctrl = lu.GetComponent<ClearSky.SimplePlayerController>();
+        if (ctrl != null) typeof(ClearSky.SimplePlayerController).GetField("_dir", F)?.SetValue(ctrl, 1);
+        var anim = lu.GetComponent<Animator>();
+        if (anim != null) anim.SetInteger("dir", 1);
+        var s = lu.transform.localScale; s.x = Mathf.Abs(s.x); lu.transform.localScale = s;
     }
 
     static IEnumerator BadEnding01()
