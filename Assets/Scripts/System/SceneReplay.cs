@@ -55,11 +55,12 @@ public static class SceneReplay
             _entries.Add(new Entry { Id = "S14", Scene = "MapScene", What = "마을 진입(순찰 1회차)", Setup = () => Nothing() });
             _entries.Add(new Entry { Id = "S16", Scene = "MapScene", What = "숲 — 쿠루 재회 앞(대사는 넘긴다)", Setup = () => ForestAt(new Vector2(-18.9f, -40.4f), join: false) });
             _entries.Add(new Entry { Id = "S17D", Scene = "MapScene", What = "숲 — 늑대 1 정화 뒤 마무리 노드(쿠루 앞장)", Setup = () => ForestNode(new Vector2(-18.3f, -43.6f), "Forest_Wolf_KillEnd") });
-            _entries.Add(new Entry { Id = "S19D", Scene = "MapScene", What = "숲 — 늑대 2 처치 뒤 마무리 노드(쿠루 퇴장)", Setup = () => ForestNode(new Vector2(-21.3f, -45.0f), "Forest_Wolf2_KillEnd") });
+            // 우편함 45 — S19D · S19E 는 마무리 노드가 끝나면 실제 S#19 끝처럼 step 2 로 둔다(그래야 솔 재조우 S#20 이 열린다).
+            _entries.Add(new Entry { Id = "S19D", Scene = "MapScene", What = "숲 — 늑대 2 처치 뒤 마무리 노드(쿠루 퇴장) · 끝나면 S#20 열림", Setup = () => ForestNode(new Vector2(-21.3f, -45.0f), "Forest_Wolf2_KillEnd", stepAfter: 2) });
             // 우편함 34 — 놓아주기(정화) 갈래 마무리 노드. S17D · S19D 와 같은 방식(필드 늑대 끄기 · 쿠루 합류 · 그 노드부터).
             _entries.Add(new Entry { Id = "S17E", Scene = "MapScene", What = "숲 — 늑대 1 쓰다듬기로 끝낸 뒤 마무리 노드(루 앞장 · 쿠루 0.8초 멈춤)", Setup = () => ForestNode(new Vector2(-18.3f, -43.6f), "Forest_Wolf_PurifyEnd") });
-            _entries.Add(new Entry { Id = "S19E", Scene = "MapScene", What = "숲 — 늑대 2 놓아준 뒤 마무리 노드(쿠루 천천히 다가옴)", Setup = () => ForestNode(new Vector2(-21.3f, -45.0f), "Forest_Wolf2_SpareEnd") });
-            _entries.Add(new Entry { Id = "S21", Scene = "MapScene", What = "숲 — 결계 앞 데모 종료 연출(ForcePlay)", Setup = () => Barrier() });
+            _entries.Add(new Entry { Id = "S19E", Scene = "MapScene", What = "숲 — 늑대 2 놓아준 뒤 마무리 노드(쿠루 천천히 다가옴) · 끝나면 S#20 열림", Setup = () => ForestNode(new Vector2(-21.3f, -45.0f), "Forest_Wolf2_SpareEnd", stepAfter: 2) });
+            _entries.Add(new Entry { Id = "S21", Scene = "MapScene", What = "숲 — S#20 끝난 뒤 솔 북쪽 길(결계는 걸어 들어가면 발동)", Setup = () => Barrier() });
             return _entries;
         }
     }
@@ -257,7 +258,7 @@ public static class SceneReplay
         if (c != null) c.timeLimit = 1f;
     }
 
-    static IEnumerator ForestAt(Vector2 luAt, bool join)
+    static IEnumerator ForestAt(Vector2 luAt, bool join, Vector2? kuruAt = null)
     {
         PlaceLu(luAt);
         if (!join) yield break;
@@ -267,28 +268,52 @@ public static class SceneReplay
         typeof(KuruReunionDirector).GetMethod("BeginFollowing", F)?.Invoke(kuruDir, null);
         var kuru = kuruDir.GetComponent<CompanionFollow>();
         yield return null;
-        if (kuru != null) kuru.TeleportTo(luAt + new Vector2(0f, 0.85f));
+        if (kuru != null) kuru.TeleportTo(kuruAt ?? luAt + new Vector2(0f, 0.85f));
         var entrance = UnityEngine.Object.FindAnyObjectByType<ForestEntranceDirector>();
         CameraDirector.Instance?.Track(entrance != null ? entrance.forwardOffset : Vector2.zero);
         yield return null;
     }
 
-    static IEnumerator ForestNode(Vector2 luAt, string node)
+    static IEnumerator ForestNode(Vector2 luAt, string node, int stepAfter = -1)
     {
         // 필드의 늑대가 루를 보고 전투를 걸지 않게 끈다(노드만 본다).
         foreach (var n in new[] { "Enemy", "Enemy (1)" }) { var go = GameObject.Find(n); if (go != null) go.SetActive(false); }
         yield return ForestAt(luAt, join: true);
         float until = Time.realtimeSinceStartup + 1f;
         while (Time.realtimeSinceStartup < until) yield return null;
-        SceneReplayRunner.Run(YarnDialogue.PlayAndWait(node, lockPlayer: true));
+        if (stepAfter < 0) SceneReplayRunner.Run(YarnDialogue.PlayAndWait(node, lockPlayer: true));
+        else SceneReplayRunner.Run(NodeThenStep(node, stepAfter));
     }
 
+    /// <summary>우편함 45 — 마무리 노드가 끝나면 실제 전투 흐름(TutorialBattleManager.Battle2Flow 끝)처럼 진행 단계를 올린다.</summary>
+    static IEnumerator NodeThenStep(string node, int step)
+    {
+        yield return YarnDialogue.PlayAndWait(node, lockPlayer: true);
+        GameState.tutorialBattleStep = step;
+        Debug.Log($"[SceneReplay] {node} 끝 — tutorialBattleStep {step}");
+    }
+
+    // 우편함 45 — 장면 S21 시작 자리(S#20 이 끝난 뒤 솔 북쪽 길).
+    //   결계(−23.26, −56.49)에서 루 5.92 · 쿠루 6.75 — 발동 거리 3.5 · 황금색 스침 거리 5.5 밖이다.
+    //   솔(−26.16, −53.16)은 결계에서 4.41 이라 솔과 결계 사이는 전부 5.5 안 → 솔 북쪽(다가오던 길)에 세운다.
+    //   결계까지는 원격 `이동 -25.3 -54.5`(발동 거리 안 · 결계 북쪽 돌 왼쪽).
+    static readonly Vector2 S21_LuStart   = new Vector2(-24.5f, -50.7f);
+    static readonly Vector2 S21_KuruStart = new Vector2(-24.5f, -49.85f);
+
+    /// <summary>
+    /// 우편함 45 — S#20(솔 재조우)이 끝난 직후의 상태. ForcePlay 를 부르지 않는다 —
+    /// 걸어서 결계에 다가가면 ForestBarrierDirector.Update 가 실제 플레이와 같은 조건으로 연다.
+    /// 쿠루 합류 · S#17 · S#19 끝(step 2) · 솔 재조우 끝(isForestSolMet) · 필드 늑대(S#17A · S#19A 트리거 포함) 끔 · 열린 대사 없음.
+    /// </summary>
     static IEnumerator Barrier()
     {
-        yield return ForestAt(new Vector2(-18.9f, -40.4f), join: true);
+        foreach (var n in new[] { "Enemy", "Enemy (1)" }) { var go = GameObject.Find(n); if (go != null) go.SetActive(false); }
+        GameState.tutorialBattleStep = 2;
+        GameState.isForestSolMet = true;
+        yield return ForestAt(S21_LuStart, join: true, kuruAt: S21_KuruStart);
         var fb = UnityEngine.Object.FindAnyObjectByType<ForestBarrierDirector>();
         if (fb == null) throw new Exception("ForestBarrierDirector 없음");
-        fb.ForcePlay();
+        if (YarnDialogue.IsRunning) throw new Exception("열린 대사가 있음");
     }
 
     /// <summary>개발 빌드 실행 인자 <c>-장면 S17D</c>. 타이틀이 뜬 뒤 그 장면으로 간다.</summary>
