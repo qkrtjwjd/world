@@ -109,8 +109,11 @@ public class DaggerPickupCutscene : MonoBehaviour
         GameState.isDaggerToggleUnlocked = true;
         // D 문단 403 [UI][튜토리얼] — 정본 문구 + 조작키. 한 번만 띄우고 강제하지 않는다(404).
         // 2026-09-27: yarn 의 show_objective "[튜토리얼]" 은 뒤이은 목표에 덮여 보이지 않았고 저널에 목표로 남았다 → 이 힌트 하나로 통일.
-        HintManager.ShowHint("dagger_filter",
-            $"단검을 뽑으면 현실이 보입니다. [{SettingsManager.Instance?.keyDagger ?? KeyCode.F}]", 5f);
+        // 우편함 41 — D E-81: 판 · 아이콘 · 머리말 없이 문장과 F키 표시만 작게 한 번 · F 또는 4.0초 뒤 지움 · 강제 없음.
+        KeyCode daggerKey = SettingsManager.Instance?.keyDagger ?? KeyCode.F;
+        HintManager.ShowPlainHint("dagger_filter",
+            $"단검을 뽑으면 현실이 보입니다. [{daggerKey}]",
+            MoveValues.Get("단검안내_유지_초", 4f), MoveValues.Get("단검안내_글자크기", 12f), daggerKey);
 
         RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);

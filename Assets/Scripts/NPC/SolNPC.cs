@@ -190,6 +190,12 @@ public class SolNPC : MonoBehaviour
     {
         var rooms = VillageRoomCamera.Instance;
         if (extraTriggerAreas == null || extraTriggerAreas.Length == 0 || rooms == null) return;
+        // 우편함 41 — 사용자 결정 「반짝이는 거 없애」: 켜기 값 하나로 끈다(만드는 코드는 그대로 둔다).
+        if (MoveValues.Get("솔반짝임_켜기", 0f) < 0.5f)
+        {
+            if (_sparkle != null && _sparkle.enabled) _sparkle.enabled = false;
+            return;
+        }
         if (!_sparkleTried)
         {
             _sparkleTried = true;

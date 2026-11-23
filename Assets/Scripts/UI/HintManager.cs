@@ -159,6 +159,64 @@ public class HintManager : MonoBehaviour
         Instance.Play(text, duration, small: true);
     }
 
+    /// <summary>
+    /// 글자만 있는 힌트(우편함 41 · D E-81) — 바탕 판 · 아이콘 없이 문장만 작은 글자로, 지금 힌트 자리에.
+    /// <paramref name="duration"/> 초가 지나거나 <paramref name="dismissKey"/> 를 누르면(먼저 오는 쪽) 지운다. 진행은 막지 않는다.
+    /// 규칙(통산 1회 · 설정 OFF 시 미표시)은 <see cref="ShowHint"/> 와 같다.
+    /// </summary>
+    public static void ShowPlainHint(string id, string text, float duration, float fontSize, KeyCode dismissKey)
+    {
+        if (!(SettingsManager.Instance?.showTutorialHints ?? true)) return;
+        if (HasShown(id)) return;
+
+        PlayerPrefs.SetInt(PrefsPrefix + id, 1);
+        var m = Instance;
+        m.ApplySize(false);                       // 자리 · 글자 칸은 지금 힌트 그대로
+        m._iconGo.SetActive(false);               // 아이콘 없음
+        var c = PanelBg; c.a = 0f; m._bg.color = c;   // 바탕 판 없음(다음 ShowHint 의 ApplySize 가 되돌린다)
+        m._bodyText.fontSize = fontSize;
+        m._bodyText.text = text;
+        if (m._activeCoroutine != null) m.StopCoroutine(m._activeCoroutine);
+        m._activeCoroutine = m.StartCoroutine(m.PlainHintRoutine(duration, dismissKey));
+        Dbg.Log($"[힌트] 글자만 힌트 시작 — {id} · 유지 {duration:0.0}초 · 글자 {fontSize:0} · 프레임 {Time.frameCount} · 시각 {Time.unscaledTime:0.00}");
+    }
+
+    IEnumerator PlainHintRoutine(float duration, KeyCode dismissKey)
+    {
+        // 나타남 · 사라짐 시간은 HintRoutine 과 같은 0.3초 · 키를 누르면 그때부터 사라진다.
+        const float fade = 0.3f;
+        float t = 0f;
+        bool dismissed = false;
+        while (t < fade && !dismissed)
+        {
+            if (KeyInput.GetKeyDown(dismissKey)) dismissed = true;
+            t += Time.unscaledDeltaTime;
+            _group.alpha = Mathf.Clamp01(t / fade);
+            yield return null;
+        }
+        if (!dismissed) _group.alpha = 1f;
+
+        t = 0f;
+        while (t < duration && !dismissed)
+        {
+            if (KeyInput.GetKeyDown(dismissKey)) dismissed = true;
+            t += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        Dbg.Log($"[힌트] 글자만 힌트 사라짐 시작 — {(dismissed ? "키" : "시간")} · 시각 {Time.unscaledTime:0.00}");
+
+        float from = _group.alpha;
+        t = 0f;
+        while (t < fade)
+        {
+            t += Time.unscaledDeltaTime;
+            _group.alpha = from * (1f - Mathf.Clamp01(t / fade));
+            yield return null;
+        }
+        _group.alpha = 0f;
+        _activeCoroutine = null;
+    }
+
     /// <summary>표시 중인 힌트를 즉시 숨긴다.</summary>
     public static void HideCurrent()
     {
