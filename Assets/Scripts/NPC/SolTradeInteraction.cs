@@ -60,6 +60,11 @@ public class SolTradeInteraction : MonoBehaviour
     {
         _isOpening = true;
         FaceToward(transform, lu.position);
+        // 우편함 46 항목 2 — 솔이 고개를 돌리는 프레임에 한쪽 눈에 햇살이 든 오버레이 컷 0.5초(두 분기 공통 · E-79).
+        //   기다리지 않는다 — 아래 0.3초 박자와 대사 시작은 그대로다. 그림이 없으면 OverlayCut 의 빈 틀.
+        float eyeSeconds = MoveValues.Get("S20A_솔눈_오버레이_초", 0.5f);
+        if (OverlayCut.Instance != null) OverlayCut.Instance.StartCoroutine(OverlayCut.Instance.ShowForSeconds(OverlayIds.ForestSolEye, eyeSeconds));
+        Dbg.Log($"[S#20] 솔이 고개를 돌림 — 눈 오버레이 {OverlayIds.ForestSolEye} {eyeSeconds}초 · 프레임 {Time.frameCount}");
         yield return new WaitForSeconds(0.3f);
 
         var ctrl = YarnDialogue.LockPlayer();

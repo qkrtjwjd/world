@@ -17,6 +17,7 @@ public class RealityGradeRenderPass : ScriptableRenderPass
     private static readonly int PropSpreadRadius = Shader.PropertyToID("_SpreadRadius");
     private static readonly int PropSpreadOuter  = Shader.PropertyToID("_SpreadOuterGauge");
     private static readonly int PropSpreadRim    = Shader.PropertyToID("_SpreadRim");
+    private static readonly int PropSpreadInvert = Shader.PropertyToID("_SpreadInvert");   // 우편함 46
 
     private readonly Material _material;
 
@@ -32,10 +33,12 @@ public class RealityGradeRenderPass : ScriptableRenderPass
         _material?.SetFloat(PropGauge, normalizedGauge);
     }
 
-    /// <summary>번지는 전환(S#21C). 물결 안쪽은 _Gauge, 바깥쪽은 outerGauge.</summary>
-    public void SetSpread(Vector2 centerViewport, float radius, float outerGauge, Color rim)
+    /// <summary>번지는 전환(S#21C). 물결 안쪽은 _Gauge, 바깥쪽은 outerGauge.
+    /// <paramref name="invert"/>(우편함 46)가 true 면 안팎을 바꾼다 — 바깥(가장자리)이 _Gauge, 안쪽이 outerGauge.</summary>
+    public void SetSpread(Vector2 centerViewport, float radius, float outerGauge, Color rim, bool invert = false)
     {
         if (_material == null) return;
+        _material.SetFloat(PropSpreadInvert, invert ? 1f : 0f);
         _material.SetFloat(PropSpreadActive, 1f);
         _material.SetVector(PropSpreadCenter, centerViewport);
         _material.SetFloat(PropSpreadRadius, radius);
@@ -49,6 +52,7 @@ public class RealityGradeRenderPass : ScriptableRenderPass
         if (_material == null) return;
         _material.SetFloat(PropSpreadActive, 0f);
         _material.SetFloat(PropSpreadRadius, 0f);
+        _material.SetFloat(PropSpreadInvert, 0f);
     }
 
     public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)

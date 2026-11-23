@@ -42,6 +42,7 @@ public static class OverlayIds
     public const string ForestSleeveFingertip  = "forest_overlay_sleeve_fingertip";   // 숲_입구_소매끝손끝 · S#16B (도자기 손 변형)
     public const string ForestSugarcubeFingers = "forest_overlay_sugarcube_fingers";  // 숲_입구_두손가락각설탕 · S#16D
     public const string ForestBarrierDome      = "forest_overlay_barrier_dome";       // 숲_결계_부감 · S#21C (E-65 · 지금은 ForestDomeOverlay 가 그린다)
+    public const string ForestSolEye           = "forest_overlay_sol_eye";            // 숲_솔_햇살든한쪽눈 · S#20-A (E-79 · 우편함 46 — 임시 ID, F-8-3 표에 아직 없음)
 
     // ── 도자기 손 변형 접미 ─────────────────────────────────────────────
     public const string PorcelainTwoJoints   = "_2";   // 두 마디 = 인형화 0~30
@@ -55,5 +56,6 @@ public static class OverlayIds
         HouseAtticBox, HouseFrontDoorKey, HouseRadioDial, HouseAtticSkylight, HouseDaggerGrip,
         TownSeraTakeHand,
         ForestSleeveFingertip, ForestSugarcubeFingers, ForestBarrierDome,
+        ForestSolEye,   // 우편함 46 — 임시 ID(표 밖 · 맨 뒤)
     };
 }

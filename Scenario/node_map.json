@@ -29,8 +29,8 @@
     "아모":     { "display": "아모",     "portrait": "left",  "style": null },
     "radio_yu": { "display": "라디오",   "portrait": null,    "style": { "italic": true, "color": "#d4c97a" } },
     "루독백":   { "display": "",         "portrait": null,    "style": { "italic": true } },
-    "세라목소리": { "display": "",       "portrait": null,    "style": null,
-                 "_note": "S#21C 데모 종료의 세라 목소리. 이름도 포트레이트도 띄우지 않는다 — 띄우면 대사창 안에서 세라가 자리를 얻어 '등장한 것'이 되며 데모 범위와 어긋난다 (E-62-4 · F-7-5). 화자 ID 를 따로 두는 것은 F 가 요구하는 「세라 목소리 처리 프리셋」을 걸 자리가 필요하기 때문이다. 파서 쪽 실동작은 scenario_parser.py 의 VOICE_SPEAKER_ID · VOICE_DIALOGUE_SCENE 다." },
+    "세라목소리": { "display": "",       "portrait": null,    "style": { "color": "#FAD973", "cps": 36 },
+                 "_note": "S#21C 데모 종료의 세라 목소리. 이름도 포트레이트도 띄우지 않는다 — 띄우면 대사창 안에서 세라가 자리를 얻어 '등장한 것'이 되며 데모 범위와 어긋난다 (E-62-4 · F-7-5). 화자 ID 를 따로 두는 것은 F 가 요구하는 「세라 목소리 처리 프리셋」을 걸 자리가 필요하기 때문이다. 파서 쪽 실동작은 scenario_parser.py 의 VOICE_SPEAKER_ID · VOICE_DIALOGUE_SCENE 다. 우편함 46(E-79 · D-S#21C): 글자는 결계와 같은 황금색(ForestBarrierDirector.glowColor 0.98/0.85/0.45 = #FAD973 — 라디오 #d4c97a 와 다른 값) · 36자/초. 대사 줄에 색 표기를 넣지 않고 이 화자 스타일로만 건다(이 화자는 「금방 갈게」 한 줄뿐)." },
     "나레이션": { "display": "",         "portrait": null,    "style": { "italic": true },
                  "_note": "화자가 아니라 예약 키다. [자막] 나레이션은 yarn 에 화자 없이 한 줄로 나가므로 CharacterName 이 비어 있고, SpeakerStylePresenter 가 그 줄을 이 키로 찾는다. 이름창 없음 · 이탤릭 (F-8-9 · F-4-5)." },
     "_원고표기": [

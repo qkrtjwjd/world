@@ -74,6 +74,7 @@ public class SpeakerStylePresenter : DialoguePresenterBase
         public string display;
         public bool   italic;
         public string color;      // "#d4c97a" 또는 빈 문자열
+        public float  cps;        // 우편함 46 — 글자 속도(자/초). 0 이면 설정값 그대로(예전과 같음)
     }
 
     [System.Serializable]
@@ -189,6 +190,7 @@ public class SpeakerStylePresenter : DialoguePresenterBase
     public override YarnTask OnDialogueCompleteAsync()
     {
         RestoreBaseline();
+        RestoreSpeed();
         RestoreLineScale();
         _nextLineScale = 1f;
         return YarnTask.CompletedTask;
@@ -203,6 +205,7 @@ public class SpeakerStylePresenter : DialoguePresenterBase
         // LinePresenter 와 같은 판정(IsNullOrWhiteSpace)이어야 이름창을 끈 줄과 어긋나지 않는다.
         if (string.IsNullOrWhiteSpace(id)) id = NarrationStyleId;
         Styles.TryGetValue(id, out Entry style);
+        ApplySpeed(style);
 
         var body = linePresenter.lineText;
         var nameText = linePresenter.characterNameText;
@@ -245,6 +248,33 @@ public class SpeakerStylePresenter : DialoguePresenterBase
                       ColorUtility.TryParseHtmlString(style.color, out var c))
             ? c
             : _baseColor;
+    }
+
+    // ── 우편함 46 — 화자별 글자 속도(「금방 갈게」 36자/초) ─────────────
+    // cps 가 있는 화자의 줄에서만 타자기 속도를 바꾸고, 다음 줄 · 대화 끝에서 설정값(lettersPerSecond)으로 되돌린다.
+    // cps 가 없는 화자만 나오는 대화에서는 아무것도 하지 않는다(예전과 같음).
+    bool _speedOverridden;
+
+    void ApplySpeed(Entry style)
+    {
+        if (style != null && style.cps > 0f)
+        {
+            if (linePresenter != null && linePresenter.Typewriter is LetterTypewriter lt)
+            {
+                lt.CharactersPerSecond = Mathf.RoundToInt(style.cps);
+                _speedOverridden = true;
+            }
+            return;
+        }
+        RestoreSpeed();
+    }
+
+    void RestoreSpeed()
+    {
+        if (!_speedOverridden) return;
+        _speedOverridden = false;
+        if (linePresenter != null && linePresenter.Typewriter is LetterTypewriter lt)
+            lt.CharactersPerSecond = Mathf.Max(1, linePresenter.lettersPerSecond);
     }
 
     void CacheBaseline()

@@ -259,6 +259,22 @@ public class ForestBarrierDirector : MonoBehaviour
     [Tooltip("딱딱 두 번 사이의 간격(초).")]
     public float clickingGap = 0.22f;
 
+    // ── 우편함 46 (연출 강화 8) ─────────────────────────────────────────────
+    [Header("우편함 46 — S#21C 무음 · 딸깍 · 격자 그림자 · 환상 복귀 · 종료 화면")]
+    [Tooltip("「…뭐?」 뒤 무음 1.5초가 끝난 프레임의 「딸깍」. S#02 창문 잠금(NightSequenceManager.windowLockSfxName)과 같은 이름을 넣는다.\n" +
+             "새 파일을 쓰지 않는다(E-79). 지금 S#02 도 비어 있어 둘 다 무음이다 — 파일이 오면 두 곳에 같은 이름을 넣는다.")]
+    public string sfxWindowLock = "";
+
+    [Tooltip("결계가 두꺼워지는 동안 루와 쿠루 위에 드리우는 격자 그림자 한 장. 비우면 이 연출만 건너뛴다(명령 46 항목 6).")]
+    public Sprite gridShadowSprite;
+
+    [Tooltip("격자 그림자 정렬 순서(인물 위 · UI 아래 — 월드 스프라이트라 Overlay UI 위로는 올라오지 않는다).")]
+    public int gridShadowSortingOrder = 50;
+
+    [Tooltip("「금방 갈게」 환상 복귀 프레임에 켜는 오르골 · 새소리 반복(AudioManager 이름). S#04A 와 같은 이름.")]
+    public string musicBoxLoop = "music_box";
+    public string birdsongLoop = "birdsong_loop";
+
     // ── 종료 화면 ───────────────────────────────────────────────────────────
     [Header("종료 화면")]
     [Tooltip("암전 시간(초).")]
@@ -320,8 +336,23 @@ public class ForestBarrierDirector : MonoBehaviour
         RealityGradeRenderFeature.Instance?.ClearSpread();
     }
 
+    bool _bgmStoppedForWalk;
+
+    /// <summary>
+    /// 우편함 46 항목 3 — S#21A 결계까지 걷는 동안 BGM 을 재생하지 않는다(E-79 · D-S#21A ▶ 연출).
+    /// S#20 이 끝나고(솔 재조우 끝 · 거래창 · 대사 닫힘) 걷기 시작하는 첫 프레임에 한 번 끈다. 발소리 · 환경음은 둔다.
+    /// </summary>
+    void StopBgmForWalkOnce()
+    {
+        if (_bgmStoppedForWalk || !GameState.isForestSolMet || SolTradeUI.IsOpen || YarnDialogue.IsRunning) return;
+        _bgmStoppedForWalk = true;
+        AudioManager.Instance?.StopAllBGM();
+        Dbg.Log($"[S#21] S#21A 시작 — BGM 정지 · 프레임 {Time.frameCount}");
+    }
+
     void Update()
     {
+        if (!IsPlaying) StopBgmForWalkOnce();
         if (_fired || IsPlaying) return;
         if (Time.time < _nextCheck) return;
         _nextCheck = Time.time + Mathf.Max(0.02f, checkInterval);
@@ -440,7 +471,11 @@ public class ForestBarrierDirector : MonoBehaviour
         // ── 결계 강화 ───────────────────────────────────────────────────────
         // 쿠루가 고개를 돌리는 순간이다. 「…뭐?」 바로 뒤. 처음으로 루 쪽으로 고개가 돌아간다(정본 1263).
         FaceToward(kuru, player);
-        yield return new WaitForSeconds(delayBeforeReinforce);
+        // 우편함 46 항목 4 · 5 — 예전 delayBeforeReinforce(0.6초) 대기를 「모든 소리 1.5초 끊기」로 바꿨다(더하지 않는다).
+        //   끝난 프레임에 S#02 와 같은 「딸깍」을 한 번 울리고, 같은 프레임에 강화를 시작한다.
+        yield return SilenceAllSounds(MoveValues.Get("S21C_무음_초", 1.5f));
+        Dbg.Log($"[S#21] 딸깍 · 강화 시작 — 프레임 {Time.frameCount} · 소리 「{sfxWindowLock}」{(string.IsNullOrEmpty(sfxWindowLock) ? "(비어 있음 — 무음 · S#02 와 같음)" : "")}");
+        PlaySfxIfNamed(sfxWindowLock);
         yield return ReinforceBarrier();
 
         // ── S#21C 1/3 ───────────────────────────────────────────────────────
@@ -667,6 +702,7 @@ public class ForestBarrierDirector : MonoBehaviour
         // ── ④ 눈이 부실 만큼 찬란한 광명이 되어 두꺼워지기 시작한다 ─────────
         //    결계가 강화되는 지점이다. [FILTER] 가 「강화 발동과 동시에」라고 못박는다.
         Dbg.Log("[S#21] (4) 광명이 두꺼워진다 — 필터 환상 강제 · 토글 봉인");
+        StartCoroutine(GridShadow());                 // 우편함 46 항목 6 — 그림이 없으면 건너뛴다
 
         CameraDirector.YarnCamShake(surgeShake, surgeDuration);
         StartCoroutine(PushBarrierInward());          // 스프라이트 오프셋으로만(F-6)
@@ -708,6 +744,8 @@ public class ForestBarrierDirector : MonoBehaviour
     /// </summary>
     IEnumerator ShowDomeOverlay()
     {
+        // 우편함 46 항목 6 — 격자 그림자는 부감 컷이 뜨기 전까지만.
+        if (_gridShadow != null) { Destroy(_gridShadow); _gridShadow = null; Dbg.Log($"[S#21] 격자 그림자 거둠(부감 컷) — 프레임 {Time.frameCount}"); }
         Sprite[] frames = domeOverlayFrames != null && domeOverlayFrames.Length > 0
             ? domeOverlayFrames : ForestDomeOverlay.Build(3);
 
@@ -800,10 +838,168 @@ public class ForestBarrierDirector : MonoBehaviour
         // 마시멜로의 「퐁」은 울리지 않는다 — 정본 S#21C 의 소리는 부엉이와 딱딱뿐이고, 같은 소리로 계통을 들려주면
         // 설명이 된다(사용자 결정 2026-09-30). 강화음은 sfxReinforce 슬롯이 맡는다.
         GaugeManager.Instance?.ForceFantasyMax(playSfx: false);
+        // 우편함 46 항목 13 — 이 명령은 Forest_Sera_Voice 대화 도중에 돈다. Yarn 변수 $심리게이지 는 대화 시작 때의 50 이라,
+        //   맞추지 않으면 대화가 끝나는 프레임에 YarnCommandBridge.OnDialogueComplete 가 게이지를 50 으로 되돌린다(요청 83 · 사본 실측).
+        YarnCommandBridge.SyncGaugeVariable();
         DaggerFilterController.SealToggle();
         GaugeManager.NaturalChangeFrozen = false;       // 자연 증감 정지는 이 대사 표시까지다(F-6 v1.37)
-        yield return SpreadWave(driver, outer);
+        Dbg.Log($"[S#21] 「금방 갈게」 환상 복귀 — 게이지 {GaugeManager.Instance?.fantasyRealityGauge:0.0} · 가장자리 번짐 시작 · 프레임 {Time.frameCount}");
+        StartFantasyLoops();                            // 우편함 46 항목 8 — 번짐 시작과 같은 프레임
+        // 우편함 46 항목 8 — 환상이 돌아오는 번짐은 화면 네 가장자리에서 안쪽으로(시간은 spreadDuration 그대로).
+        //   무채색으로 빠질 때의 번짐(SpreadGray · 접촉 자리에서 퍼짐)은 그대로 둔다.
+        yield return SpreadWaveFromEdges(driver, outer);
     }
+
+    /// <summary>
+    /// 우편함 46 항목 8 — 가장자리 → 안쪽 번짐. 게이지는 이미 옮겼다. 화면 가운데를 중심으로 한 원의 <b>바깥</b>이 새 색이고,
+    /// 반지름이 화면 귀퉁이 너머에서 0 까지 줄어든다(<see cref="RealityGradeRenderFeature.SetSpread"/> 의 invert).
+    /// 시간 곡선은 <see cref="SpreadWave"/> 와 같다(빨리 들어오다 느려진다).
+    /// </summary>
+    IEnumerator SpreadWaveFromEdges(RealityGaugeDriver driver, float outer)
+    {
+        var feature = RealityGradeRenderFeature.Instance;
+        driver?.SnapToGauge();
+        var cam = Camera.main;
+        if (feature == null || cam == null) yield break;
+
+        Vector2 c = new Vector2(0.5f, 0.5f);
+        float aspect = cam.aspect;
+        float maxR = Vector2.Scale(Vector2.one - c, new Vector2(aspect, 1f)).magnitude + 0.15f;
+
+        Color rim = Color.Lerp(glowColor, Color.white, 0.3f);
+        rim.a = spreadRimStrength;
+
+        float t = 0f;
+        while (t < spreadDuration)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / spreadDuration);
+            float r = maxR * Mathf.Pow(1f - k, 2.2f);   // 가장자리에서 빨리 들어오다 가운데에서 느려진다
+            feature.SetSpread(c, r, outer, rim, invert: true);
+            yield return null;
+        }
+        feature.ClearSpread();
+        Dbg.Log($"[S#21] 가장자리 번짐 끝 — 프레임 {Time.frameCount}");
+    }
+
+    // ── 우편함 46 — 무음 · 격자 그림자 · 오르골/새소리 · 종료 화면 손 ─────────────
+    /// <summary>
+    /// 항목 4 — 모든 소리를 끊는다(환경음 · 발소리 포함 · 페이드 없음). 재생 중인 AudioSource 를 전부 멈췄다가 끝에 이어서 튼다.
+    /// 무음 동안 새로 울리는 소리도 그 프레임에 멈춘다.
+    /// </summary>
+    IEnumerator SilenceAllSounds(float seconds)
+    {
+        var paused = new System.Collections.Generic.List<AudioSource>();
+        foreach (var a in FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude))
+            if (a.isPlaying) { a.Pause(); paused.Add(a); }
+        int frame0 = Time.frameCount, late = 0;
+        Dbg.Log($"[S#21] 무음 시작 — 「…뭐?」 닫힘 · 멈춘 소리 {paused.Count}개 · 프레임 {frame0}");
+        float t = 0f;
+        while (t < seconds)
+        {
+            foreach (var a in FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude))
+                if (a.isPlaying) { a.Pause(); if (!paused.Contains(a)) { paused.Add(a); late++; } }
+            yield return null;
+            t += Time.deltaTime;
+        }
+        int playingAtEnd = 0;
+        foreach (var a in FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude)) if (a.isPlaying) playingAtEnd++;
+        foreach (var a in paused) if (a != null) a.UnPause();
+        Dbg.Log($"[S#21] 무음 끝 — {t:0.00}초 · {Time.frameCount - frame0}프레임 · 무음 중 새로 나 바로 멈춘 소리 {late}개 · 끝 직전 재생 중 {playingAtEnd}개 · 다시 튼 소리 {paused.Count}개");
+    }
+
+    GameObject _gridShadow;
+
+    /// <summary>항목 6 — 결계가 두꺼워지는 동안 루와 쿠루 위로 격자 그림자. 그림이 없으면 건너뛴다.</summary>
+    IEnumerator GridShadow()
+    {
+        if (gridShadowSprite == null) { Dbg.Log("[S#21] 격자 그림자 그림 없음 — 건너뜀(gridShadowSprite 비어 있음)"); yield break; }
+        Transform kuru = FindCompanion();
+        Vector3 mid = player != null && kuru != null ? (player.position + kuru.position) * 0.5f
+                    : (player != null ? player.position : barrier.position);
+        _gridShadow = new GameObject("S21 GridShadow [Auto]");
+        _gridShadow.transform.position = new Vector3(mid.x, mid.y, 0f);
+        var sr = _gridShadow.AddComponent<SpriteRenderer>();
+        sr.sprite = gridShadowSprite;
+        var luSr = player != null ? player.GetComponentInChildren<SpriteRenderer>() : null;
+        if (luSr != null) sr.sortingLayerID = luSr.sortingLayerID;
+        sr.sortingOrder = gridShadowSortingOrder;
+        float target = MoveValues.Get("S21C_격자그림자_알파", 0.4f);
+        float dur = Mathf.Max(0.01f, MoveValues.Get("S21C_격자그림자_나타남_초", 1.2f));
+        sr.color = new Color(1f, 1f, 1f, 0f);
+        Dbg.Log($"[S#21] 격자 그림자 — {mid} · 알파 0 → {target} · {dur}초");
+        float t = 0f;
+        while (t < dur && sr != null)
+        {
+            t += Time.deltaTime;
+            sr.color = new Color(1f, 1f, 1f, target * Mathf.Clamp01(t / dur));
+            yield return null;
+        }
+    }
+
+    /// <summary>항목 8 — 오르골(처음부터) · 새소리 반복을 켜고 볼륨 0 → 30% 로 올린다. 등록이 없으면 그 소리만 건너뛴다(임시).</summary>
+    void StartFantasyLoops()
+    {
+        var am = AudioManager.Instance;
+        if (am == null) return;
+        var fresh = new System.Collections.Generic.List<AudioSource>();
+        foreach (var name in new[] { musicBoxLoop, birdsongLoop })
+        {
+            if (string.IsNullOrEmpty(name)) continue;
+            if (!am.HasSound(name)) { Dbg.Log($"[S#21] 「{name}」 이 AudioManager 에 없어 건너뜀(임시 · 파일 대기)"); continue; }
+            var before = new System.Collections.Generic.HashSet<AudioSource>(am.GetComponents<AudioSource>());
+            am.StopLoop(name);                          // 오르골은 처음부터
+            am.PlayLoop(name);
+            foreach (var s in am.GetComponents<AudioSource>()) if (!before.Contains(s)) fresh.Add(s);
+            Dbg.Log($"[S#21] 「{name}」 켬 — 프레임 {Time.frameCount}");
+        }
+        if (fresh.Count > 0) StartCoroutine(FadeLoopsUp(fresh));
+    }
+
+    IEnumerator FadeLoopsUp(System.Collections.Generic.List<AudioSource> sources)
+    {
+        float ratio = MoveValues.Get("S21C_오르골_볼륨", 0.3f);
+        float dur = Mathf.Max(0.01f, MoveValues.Get("S21C_오르골_올림_초", 1.8f));
+        var full = new float[sources.Count];
+        for (int i = 0; i < sources.Count; i++) { full[i] = sources[i].volume; sources[i].volume = 0f; }
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / dur);
+            for (int i = 0; i < sources.Count; i++) if (sources[i] != null) sources[i].volume = full[i] * ratio * k;
+            yield return null;
+        }
+    }
+
+    /// <summary>항목 9 — 종료 화면 「인형화 00%」 아래 가운데에 루의 손 그림. 0~30 두 마디 · 31 이상 세 마디. 그림이 없으면 null(글자만).</summary>
+    static Image AddEndHand(GameObject card, float puppetization)
+    {
+        if (card == null) return null;
+        int v = Mathf.RoundToInt(puppetization);
+        string file = EndHandResourceDir + (v >= 31 ? EndHandThreeJoints : EndHandTwoJoints);
+        var sp = Resources.Load<Sprite>(file);
+        Dbg.Log($"[S#21] 종료 화면 손 그림 — 인형화 {v} → Resources/{file} {(sp != null ? "있음" : "없음(글자만)")}");
+        if (sp == null) return null;
+        var go = new GameObject("Hand");
+        go.transform.SetParent(card.transform, false);
+        var img = go.AddComponent<Image>();
+        img.sprite = sp;
+        img.raycastTarget = false;
+        img.color = new Color(1f, 1f, 1f, 0f);
+        var rt = go.GetComponent<RectTransform>();
+        float max = MoveValues.Get("S21_종료손_최대px", 96f);
+        float w = Mathf.Min(max, sp.rect.width), h = Mathf.Min(max, sp.rect.height);
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.sizeDelta = new Vector2(w, h);
+        rt.anchoredPosition = new Vector2(0f, -(BlackLineCard.FontSize * 0.5f + MoveValues.Get("S21_종료손_글자아래_px", 10f)));
+        return img;
+    }
+
+    public const string EndHandResourceDir = "EndCard/";
+    public const string EndHandTwoJoints   = "ending_lu_hand_2";   // 0~30 · 도자기 두 마디
+    public const string EndHandThreeJoints = "ending_lu_hand_3";   // 31 이상 · 세 마디
 
     /// <summary>게이지는 이미 옮겼다 — 화면만 결계 접촉 자리에서 물결로 번지게 그린다. 바깥은 전환 전 색(outer) 그대로.</summary>
     IEnumerator SpreadWave(RealityGaugeDriver driver, float outer)
@@ -1016,6 +1212,7 @@ public class ForestBarrierDirector : MonoBehaviour
         if (YarnDialogue.IsRunning) YarnDialogue.Runner.Stop();
 
         GameObject card = BuildEndCard(CurrentPuppetization());
+        Image hand = AddEndHand(card, CurrentPuppetization());   // 우편함 46 항목 9 — 글자와 함께 떠오른다
 
         // 한 줄이 검은 화면 위로 천천히 떠오른다. 문구는 그대로다 — 크레딧을 올리지 않는다.
         var line = card != null ? card.GetComponentInChildren<TextMeshProUGUI>() : null;
@@ -1026,9 +1223,11 @@ public class ForestBarrierDirector : MonoBehaviour
             {
                 t += Time.unscaledDeltaTime;
                 line.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / Mathf.Max(0.01f, endCardTextFade)));
+                if (hand != null) hand.color = new Color(1f, 1f, 1f, line.alpha);
                 yield return null;
             }
             line.alpha = 1f;
+            if (hand != null) hand.color = Color.white;
         }
         yield return new WaitForSecondsRealtime(endCardDuration);
 
@@ -1066,6 +1265,10 @@ public class ForestBarrierDirector : MonoBehaviour
         DaggerFilterController.UnsealToggle();
 
         if (card != null) Destroy(card);
+        // 우편함 46 항목 9 — 오르골 · 새소리 반복은 종료 화면까지 이어 가다가 타이틀로 넘어가는 프레임에 끊는다(페이드 없음).
+        AudioManager.Instance?.StopLoop(musicBoxLoop);
+        AudioManager.Instance?.StopLoop(birdsongLoop);
+        Dbg.Log($"[S#21] 타이틀로 — 오르골 · 새소리 끊음 · 프레임 {Time.frameCount}");
         UnityEngine.SceneManagement.SceneManager.LoadScene(nextScene);
     }
 

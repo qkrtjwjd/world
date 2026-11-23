@@ -3,6 +3,8 @@
 // _Gauge: 0(완전 환상) ~ 1(완전 현실), 스크립트에서 0~100 → 0~1 정규화.
 // _Spread*: 번지는 전환(S#21C). _SpreadActive 가 0 이면 전부 무시되고 결과는 예전과 같다.
 //   물결 안쪽은 _Gauge, 바깥쪽은 _SpreadOuterGauge(전환 전 값)를 쓰고, 물결 가장자리에 황금 테를 얹는다.
+// _SpreadInvert(우편함 46): 1 이면 안팎을 바꾼다 — 물결 바깥(화면 가장자리)이 새 값(_Gauge), 안쪽이 전환 전 값.
+//   반지름을 줄여 가면 가장자리에서 안쪽으로 번진다(S#21C 「금방 갈게」). 0 이면 예전과 같다.
 
 Shader "Custom/RealityColorGrade"
 {
@@ -14,6 +16,7 @@ Shader "Custom/RealityColorGrade"
         _SpreadRadius ("Spread Radius (height units)", Float) = 0
         _SpreadOuterGauge ("Gauge outside the wave", Range(0,1)) = 1
         _SpreadRim ("Rim color (rgb) · strength (a)", Color) = (1, 0.85, 0.45, 0.6)
+        _SpreadInvert ("Spread Invert (0/1)", Float) = 0
     }
 
     SubShader
@@ -46,6 +49,7 @@ Shader "Custom/RealityColorGrade"
                 float _SpreadRadius;
                 float _SpreadOuterGauge;
                 float4 _SpreadRim;
+                float _SpreadInvert;
             CBUFFER_END
 
             // 번짐 가장자리를 물감처럼 울퉁불퉁하게 만드는 값 노이즈
@@ -105,7 +109,8 @@ Shader "Custom/RealityColorGrade"
                             + ValueNoise(uv * float2(aspect, 1.0) * 23.0) * 0.4;
                     float dist = length(dv) + (n - 0.5) * 0.09;
                     float outside = smoothstep(_SpreadRadius - 0.03, _SpreadRadius + 0.03, dist);
-                    g = lerp(_Gauge, _SpreadOuterGauge, outside);
+                    g = _SpreadInvert > 0.5 ? lerp(_SpreadOuterGauge, _Gauge, outside)
+                                            : lerp(_Gauge, _SpreadOuterGauge, outside);
                     float band = (dist - _SpreadRadius) / 0.045;
                     rim = exp(-band * band) * step(0.001, _SpreadRadius);
                 }

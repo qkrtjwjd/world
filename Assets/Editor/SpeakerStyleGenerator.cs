@@ -64,12 +64,15 @@ public static class SpeakerStyleGenerator
             string style = ExtractObject(body, "\"style\"");
             bool italic = style != null && Regex.IsMatch(style, "\"italic\"\\s*:\\s*true");
             string color = style != null ? Match1(style, "\"color\"\\s*:\\s*\"([^\"]*)\"") : null;
+            // 우편함 46 — 글자 속도(자/초). style 에 "cps" 가 있는 화자만 내보낸다(없는 화자의 줄은 예전 그대로).
+            string cps = style != null ? Match1(style, "\"cps\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)") : null;
 
             entries.Add(
                 "    { \"id\": " + Quote(id) +
                 ", \"display\": " + Quote(display) +
                 ", \"italic\": " + (italic ? "true" : "false") +
-                ", \"color\": " + Quote(color ?? "") + " }");
+                ", \"color\": " + Quote(color ?? "") +
+                (cps != null ? ", \"cps\": " + cps : "") + " }");
         }
 
         if (entries.Count == 0)

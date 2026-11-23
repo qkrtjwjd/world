@@ -899,6 +899,16 @@ public class YarnCommandBridge : MonoBehaviour
             variableStorage.SetValue(VAR_GAUGE, GaugeManager.Instance.fantasyRealityGauge);
     }
 
+    /// <summary>
+    /// 우편함 46 — 대화 도중 코드가 게이지를 옮겼을 때(S#21C 「금방 갈게」의 환상 극값) Yarn 변수도 같은 값으로 맞춘다.
+    /// 안 맞추면 대화가 끝날 때 <see cref="OnDialogueComplete"/> 가 대화 시작 때의 값(50)을 게이지에 다시 써 넣는다.
+    /// </summary>
+    public static void SyncGaugeVariable()
+    {
+        if (_instance == null || _instance.variableStorage == null || GaugeManager.Instance == null) return;
+        _instance.variableStorage.SetValue(VAR_GAUGE, GaugeManager.Instance.fantasyRealityGauge);
+    }
+
     // ── 헬퍼 ─────────────────────────────────────────────────────────────
 
     bool ResolveSide(string character, string side)

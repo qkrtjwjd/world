@@ -58,9 +58,9 @@ public class RealityGradeRenderFeature : ScriptableRendererFeature
     }
 
     /// <summary>번지는 전환(S#21C). 물결 안쪽은 새 게이지, 바깥쪽은 <paramref name="outerGauge"/>(0~1).</summary>
-    public void SetSpread(Vector2 centerViewport, float radius, float outerGauge, Color rim)
+    public void SetSpread(Vector2 centerViewport, float radius, float outerGauge, Color rim, bool invert = false)
     {
-        _pass?.SetSpread(centerViewport, radius, outerGauge, rim);
+        _pass?.SetSpread(centerViewport, radius, outerGauge, rim, invert);   // invert — 우편함 46 가장자리 → 안쪽
     }
 
     public void ClearSpread()
