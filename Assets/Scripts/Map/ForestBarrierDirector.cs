@@ -170,8 +170,15 @@ public class ForestBarrierDirector : MonoBehaviour
     [Range(0f, 1f)] public float afterglowAlpha = 0.18f;
 
     [Header("강화 — 박자와 흔들림")]
-    [Tooltip("② 푸른빛을 튕겨내는 글리치 길이(초).")]
-    public float repelGlitchDuration = 0.45f;
+    [Tooltip("② 푸른빛을 튕겨내는 글리치 길이(초).\n" +
+             "우편함 48(2026-11-24 사용자 「노이즈 너무 강해」): 0.45 → 0.2. 짧은 노이즈는 D-0 에서 「루가 여는 것」이라 눈에 띄지 않을 만큼만.")]
+    public float repelGlitchDuration = 0.2f;
+
+    [Tooltip("② 글리치 프리셋 — subtle / mild / strong / crash(YarnCommandBridge.PlayGlitch). 우편함 48: mild(기본) → subtle.")]
+    public string repelGlitchPreset = "subtle";
+
+    [Tooltip("② 튕겨낼 때의 카메라 흔들림 길이(초). 우편함 48 전에는 글리치 길이를 같이 썼다 — 흔들림은 그대로 두려고 따로 뺐다(0.45).")]
+    public float repelShakeDuration = 0.45f;
 
     [Tooltip("② 튕겨낼 때의 카메라 흔들림 세기.")]
     public float repelShake = 0.35f;
@@ -686,8 +693,9 @@ public class ForestBarrierDirector : MonoBehaviour
         Dbg.Log("[S#21] (2) 푸른빛을 튕겨낸다");
         _fx?.RepelKeyLight(_contact);                        // 푸른 창이 부서져 흩어진다
         YarnCommandBridge.PlaySnap();
-        YarnCommandBridge.PlayGlitch(repelGlitchDuration);
-        CameraDirector.YarnCamShake(repelShake, repelGlitchDuration);
+        YarnCommandBridge.PlayGlitch(repelGlitchDuration, repelGlitchPreset);
+        CameraDirector.YarnCamShake(repelShake, repelShakeDuration);
+        Dbg.Log($"[S#21] (2) 튕겨냄 글리치 시작 — {repelGlitchDuration:0.00}초 · {repelGlitchPreset} · 흔들림 {repelShake} × {repelShakeDuration:0.00}초 · 프레임 {Time.frameCount}");
         // 튕겨나가는 순간의 번쩍임. 흰빛에 가까울수록 「부시다」에 가깝다.
         yield return FadeGlow(glowImage, revealAlpha, repelFlashAlpha, 0.12f,
                               Color.Lerp(glowColor, Color.white, 0.6f));
