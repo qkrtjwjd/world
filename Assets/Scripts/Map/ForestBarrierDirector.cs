@@ -191,8 +191,9 @@ public class ForestBarrierDirector : MonoBehaviour
     [Tooltip("② 튕겨낼 때의 카메라 흔들림 길이(초). 우편함 48 전에는 글리치 길이를 같이 썼다 — 흔들림은 그대로 두려고 따로 뺐다(0.45).")]
     public float repelShakeDuration = 0.45f;
 
-    [Tooltip("② 튕겨낼 때의 카메라 흔들림 세기.")]
-    public float repelShake = 0.35f;
+    [Tooltip("② 튕겨낼 때의 카메라 흔들림 세기. 우편함 50: 0.35 → 0.2.\n" +
+             "⚠ 지금 CameraDirector.YarnCamShake 는 세기 · 길이 인자를 쓰지 않고 고정 약한 흔들림(shakeAmplitude 2px · shakeDuration 0.25초)을 한 번 한다 — 이 값은 로그에만 찍힌다.")]
+    public float repelShake = 0.2f;
 
     [Tooltip("③ 쿠루가 열쇠를 회수할 때의 시간 배율. 1 이면 슬로모션 없음.")]
     [Range(0.1f, 1f)] public float recoverSlowmoScale = 0.45f;
@@ -206,6 +207,10 @@ public class ForestBarrierDirector : MonoBehaviour
     [Tooltip("④ 강화 순간의 카메라 흔들림 세기. " +
              "⚠ 흔들기만 쓴다. 줌은 정사영 크기를 바꿔 픽셀 정수배를 깨뜨린다(F-6 · §11).")]
     public float surgeShake = 0.6f;
+
+    [Tooltip("④ 강화 순간에 카메라를 흔들지.\n" +
+             "우편함 50(2026-11-25 사용자 「정점 없앰」): 끔. YarnCamShake 가 세기 인자를 쓰지 않아 surgeShake 를 0 으로 해도 흔들리므로 호출 자체를 끈다.")]
+    public bool surgeShakeEnabled = false;
 
     [Header("도착 — 쿠루가 루 앞으로 나선다")]
     [Tooltip("도착하면 쿠루가 루보다 이만큼 결계 쪽으로 나서서 선다(월드 유닛). 「팔을 벌려 루를 막는다」(정본 1247)의 자리다. " +
@@ -730,7 +735,8 @@ public class ForestBarrierDirector : MonoBehaviour
         Dbg.Log("[S#21] (4) 광명이 두꺼워진다 — 필터 환상 강제 · 토글 봉인");
         StartCoroutine(GridShadow());                 // 우편함 46 항목 6 — 그림이 없으면 건너뛴다
 
-        CameraDirector.YarnCamShake(surgeShake, surgeDuration);
+        if (surgeShakeEnabled) CameraDirector.YarnCamShake(surgeShake, surgeDuration);
+        Dbg.Log($"[S#21] (4) 정점 흔들림 {(surgeShakeEnabled ? "켬" : "끔")} — 프레임 {Time.frameCount}");
         StartCoroutine(PushBarrierInward());          // 스프라이트 오프셋으로만(F-6)
         if (_fx != null) _fx.StartCoroutine(_fx.Surge(surgeDuration));  // 막이 솟고 빛기둥이 서고 빛 가루가 오른다
 
