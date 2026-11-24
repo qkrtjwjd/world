@@ -151,19 +151,30 @@ public class ForestBarrierDirector : MonoBehaviour
 
     // ── 강화 연출 (정본 문단 1259) ──────────────────────────────────────────
     [Header("강화 — 황금 광막")]
-    [Tooltip("황금빛의 기준 색. 피크에서는 흰빛 쪽으로 섞여 「눈이 부실 만큼」이 된다.")]
+    [Tooltip("황금빛의 기준 색. 우편함 49 부터 ④ 최고값에서도 흰빛을 섞지 않는다(② 번쩍임을 켤 때만 섞는다).")]
     public Color glowColor = new Color(0.98f, 0.85f, 0.45f);
 
     [Tooltip("① 결계가 눈에 들어온 직후의 밝기(0~1).")]
     [Range(0f, 1f)] public float revealAlpha = 0.22f;
 
-    [Tooltip("② 푸른빛이 튕겨나가는 순간의 번쩍임(0~1).")]
+    [Tooltip("① 광막이 0 에서 revealAlpha 까지 오르는 시간(초).\n" +
+             "우편함 49: 0.25 → 0.8. 0.25 초면 0.1초 사이 화면 평균 밝기가 0.11 바뀌었다(기준 0.05).")]
+    public float revealGlowDuration = 0.8f;
+
+    [Tooltip("② 푸른빛이 튕겨나가는 순간의 번쩍임(0~1). repelFlashEnabled 가 꺼져 있으면 쓰지 않는다.")]
     [Range(0f, 1f)] public float repelFlashAlpha = 0.6f;
 
-    [Tooltip("④ 「눈이 부실 만큼 찬란한 광명」의 피크(0~1). " +
-             "⚠ 1 에 가까우면 화면이 완전히 하얘진다. 순간이므로 높아도 되지만, " +
-             "여기서 오래 머물면 안 된다 — 두꺼워지는 것은 결계이지 화면이 아니다.")]
-    [Range(0f, 1f)] public float surgePeakAlpha = 0.92f;
+    [Tooltip("② 튕겨낼 때 화면 전체 광막을 번쩍일지.\n" +
+             "우편함 49(2026-11-24 사용자 「눈 건강에 안 좋을 것 같다 · 싫다」): 끔. 광막은 ①의 revealAlpha 그대로 두고, " +
+             "튕겨냄은 결계 쪽 효과(RepelKeyLight)로만 보인다. 박자(0.34초)는 그대로 기다린다.")]
+    public bool repelFlashEnabled = false;
+
+    [Tooltip("④ 광막의 최고값(0~1). 결계 황금색(glowColor) 그대로 — 흰빛을 섞지 않는다.\n" +
+             "우편함 49: 0.92(흰빛 75%) → 0.3. 빛은 결계가 밝아지고 두꺼워지는 것으로 보여 준다 — 두꺼워지는 것은 결계이지 화면이 아니다.")]
+    [Range(0f, 1f)] public float surgePeakAlpha = 0.3f;
+
+    [Tooltip("④ 광막이 revealAlpha 에서 최고값까지 오르는 시간(초). 우편함 49: 0.18 → 0.8(천천히 오른다).")]
+    public float surgeRiseDuration = 0.8f;
 
     [Tooltip("피크 뒤에 남는 잔광(0~1). 데모가 끝날 때까지 이 값으로 유지된다. " +
              "⚠ 이후 대사가 이 위에 뜬다. 너무 높으면 글자가 묻힌다.")]
@@ -687,7 +698,7 @@ public class ForestBarrierDirector : MonoBehaviour
         SetVisible(barrierReinforced, true);
         PlaySfxIfNamed(sfxReinforce);
         if (_fx != null) _fx.StartCoroutine(_fx.RevealPlate(0.55f, 0.3f));   // 접촉 자리만이 아니라 판 전체가 드러난다
-        yield return FadeGlow(glowImage, 0f, revealAlpha, 0.25f, glowColor);
+        yield return FadeGlow(glowImage, 0f, revealAlpha, revealGlowDuration, glowColor);
 
         // ── ② 쿠루의 푸른빛을 전부 튕겨낸다 · 열쇠까지 집어삼키려 한다 ──────
         Dbg.Log("[S#21] (2) 푸른빛을 튕겨낸다");
@@ -696,10 +707,17 @@ public class ForestBarrierDirector : MonoBehaviour
         YarnCommandBridge.PlayGlitch(repelGlitchDuration, repelGlitchPreset);
         CameraDirector.YarnCamShake(repelShake, repelShakeDuration);
         Dbg.Log($"[S#21] (2) 튕겨냄 글리치 시작 — {repelGlitchDuration:0.00}초 · {repelGlitchPreset} · 흔들림 {repelShake} × {repelShakeDuration:0.00}초 · 프레임 {Time.frameCount}");
-        // 튕겨나가는 순간의 번쩍임. 흰빛에 가까울수록 「부시다」에 가깝다.
-        yield return FadeGlow(glowImage, revealAlpha, repelFlashAlpha, 0.12f,
-                              Color.Lerp(glowColor, Color.white, 0.6f));
-        yield return FadeGlow(glowImage, repelFlashAlpha, revealAlpha, 0.22f, glowColor);
+        // 튕겨나가는 순간의 번쩍임 — 우편함 49 부터 기본은 끔(화면 전체가 번쩍이면 눈에 무리). 박자는 그대로 기다린다.
+        if (repelFlashEnabled)
+        {
+            yield return FadeGlow(glowImage, revealAlpha, repelFlashAlpha, 0.12f,
+                                  Color.Lerp(glowColor, Color.white, 0.6f));
+            yield return FadeGlow(glowImage, repelFlashAlpha, revealAlpha, 0.22f, glowColor);
+        }
+        else
+        {
+            yield return new WaitForSecondsRealtime(0.12f + 0.22f);   // FadeGlow 와 같은 실시간
+        }
 
         // ── ③ 쿠루가 열쇠를 회수하며 뒤로 물러난다 ──────────────────────────
         Dbg.Log("[S#21] (3) 쿠루가 열쇠를 회수하며 물러난다");
@@ -716,9 +734,8 @@ public class ForestBarrierDirector : MonoBehaviour
         StartCoroutine(PushBarrierInward());          // 스프라이트 오프셋으로만(F-6)
         if (_fx != null) _fx.StartCoroutine(_fx.Surge(surgeDuration));  // 막이 솟고 빛기둥이 서고 빛 가루가 오른다
 
-        // 순간 번쩍 — 피크에 머무르지 않는다. 두꺼워지는 것은 결계이지 화면이 아니다.
-        yield return FadeGlow(glowImage, revealAlpha, surgePeakAlpha, 0.18f,
-                              Color.Lerp(glowColor, Color.white, 0.75f));
+        // 천천히 오르는 빛 — 우편함 49: 흰빛을 섞지 않고 결계 황금색 그대로. 두꺼워지는 것은 결계이지 화면이 아니다.
+        yield return FadeGlow(glowImage, revealAlpha, surgePeakAlpha, surgeRiseDuration, glowColor);
 
         // 빛이 가장 밝은 순간에 색이 빠진다 — 심리 게이지 50(무채색) · 토글 입력 차단 · 자연 증감 정지(F-6 v1.37 · E-59 · C-14-5).
         //   환상으로 미는 것은 그 뒤 「금방 갈게」가 표시되는 순간이다(<see cref="YarnForceFantasy"/>). 두 단계 모두 번지는 형태다.
