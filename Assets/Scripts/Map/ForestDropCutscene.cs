@@ -94,6 +94,13 @@ public class ForestDropCutscene : MonoBehaviour
         return t != null ? (Vector2)t.transform.position : (Vector2)(LuPose.Lu != null ? LuPose.Lu.position : Vector3.zero);
     }
 
+    // 우편함 57 — 필드 늑대(꺼져 있어도) 자리. 없으면 null. 다시 보기가 WolfSpot 에서 쓰는 자리와 같다.
+    static Vector2? FieldWolfSpot(int step)
+    {
+        var t = Resources.FindObjectsOfTypeAll<TutorialEnemyTrigger>().FirstOrDefault(x => x.gameObject.scene.IsValid() && x.tutorialStep == step);
+        return t != null ? (Vector2?)(Vector2)t.transform.position : null;
+    }
+
     void Show(int i)
     {
         var c = Cuts[i];
@@ -118,7 +125,8 @@ public class ForestDropCutscene : MonoBehaviour
             var ground = GroundLike();
             if (ground != null) { _sr.sharedMaterial = ground.sharedMaterial; _sr.sortingLayerID = ground.sortingLayerID; }
             _sr.sortingOrder = GroundOrder;
-            var p = WolfSpot(c.wolfStep);
+            // 우편함 57 — S#17D 는 실제 흐름에서도 다시 보기와 같은 「필드 늑대 1이 서 있던 자리」. 못 얻을 때만 예전 방식(TrackWolf).
+            var p = c.node == YarnNodes.Forest_Wolf_KillEnd ? (FieldWolfSpot(c.wolfStep) ?? WolfSpot(c.wolfStep)) : WolfSpot(c.wolfStep);
             _sr.transform.position = new Vector3(p.x, p.y + GroundLift, 0f);
             if (c.item == OrbItemPath && c.node == YarnNodes.Forest_Wolf_KillEnd) PlayDropSound();
         }
