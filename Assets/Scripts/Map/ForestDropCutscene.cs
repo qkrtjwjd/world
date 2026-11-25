@@ -1,13 +1,12 @@
 using System.Linq;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 우편함 53 — 숲 전투 뒤 컷신(S#17D · S#17E · S#19D · S#19E) 동안에만 붉은 결정 · 검은 구슬 그림을 맵에 보여 준다.
 /// 아이템은 지금처럼 전투 결과로 소지품에 바로 들어간다(<c>BattleTutorialDirector.ApplyEnemyResult</c> — 건드리지 않음).
 /// 이 컴포넌트는 그림만 켰다 끈다: 노드가 시작되면 켜고, 정해진 루 대사가 뜨는 프레임(= 앞 대사창이 닫히는 프레임) 또는 노드가 끝나면 끈다.
 /// 그림은 실행 중에만 만드는 오브젝트라 저장되지 않는다. 씬이 바뀌면 함께 사라진다.
-/// 기존 코드 · yarn · 씬을 고치지 않는다 — MapScene 을 불러오면 저절로 생긴다.
+/// 우편함 55 — 시작 훅을 없앴다. MapScene 맨 위 오브젝트 「숲 컷신 물건」 에 컴포넌트로 붙어 있어 MapScene 에서만 돈다.
 /// </summary>
 public class ForestDropCutscene : MonoBehaviour
 {
@@ -30,22 +29,6 @@ public class ForestDropCutscene : MonoBehaviour
         (YarnNodes.Forest_Wolf2_KillEnd,  OrbItemPath,     false, 1, "네, 가요",                      "S#19D 검은 구슬"),
         (YarnNodes.Forest_Wolf2_SpareEnd, CrystalItemPath, false, 1, "…제가 정화를 다 할 수 있을까요", "S#19E 붉은 결정"),
     };
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void Hook()
-    {
-        SceneManager.sceneLoaded -= OnLoaded;
-        SceneManager.sceneLoaded += OnLoaded;
-        OnLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);   // 에디터에서 MapScene 으로 바로 재생할 때
-    }
-
-    static void OnLoaded(Scene s, LoadSceneMode m)
-    {
-        if (s.name != SceneName || FindAnyObjectByType<ForestDropCutscene>() != null) return;
-        var go = new GameObject("숲 전투 뒤 결정 · 구슬 [Auto]");
-        SceneManager.MoveGameObjectToScene(go, s);
-        go.AddComponent<ForestDropCutscene>();
-    }
 
     SpriteRenderer _sr;
     int _active = -1;          // 켜진 Cuts 번호
