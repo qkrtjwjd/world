@@ -107,7 +107,10 @@ public class ForestDropCutscene : MonoBehaviour
         if (c.onHand)
         {
             var luSr = LuRenderer();
-            if (luSr != null) { _sr.sharedMaterial = luSr.sharedMaterial; _sr.sortingLayerID = luSr.sortingLayerID; _sr.sortingOrder = luSr.sortingOrder + HandOrderAboveLu; }
+            // 우편함 56 — 정렬 레이어는 루(Player)가 아니라 숲 바닥 물건과 같은 층으로. 숲 Global Light 2D 는 Player 층을 비추지 않아
+            // 루 층에 두면 결정이 빛을 못 받아 새까맣게 그려졌다(실제 전투 뒤 색이 돌아온 화면에서 드러남). 순서(루 + 1) · 머티리얼 · 자리는 그대로.
+            var litLayer = GroundLike();
+            if (luSr != null) { _sr.sharedMaterial = luSr.sharedMaterial; _sr.sortingLayerID = litLayer != null ? litLayer.sortingLayerID : luSr.sortingLayerID; _sr.sortingOrder = luSr.sortingOrder + HandOrderAboveLu; }
             LateUpdate();
         }
         else
