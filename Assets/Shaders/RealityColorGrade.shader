@@ -19,6 +19,7 @@ Shader "Custom/RealityColorGrade"
         _SpreadRim ("Rim color (rgb) · strength (a)", Color) = (1, 0.85, 0.45, 0.6)
         _SpreadInvert ("Spread Invert (0/1)", Float) = 0
         _ForceGray ("Force Grayscale (0/1)", Float) = 0
+        _GradeExemptOn ("Exempt mask on (0/1)", Float) = 0
     }
 
     SubShader
@@ -53,7 +54,11 @@ Shader "Custom/RealityColorGrade"
                 float4 _SpreadRim;
                 float _SpreadInvert;
                 float _ForceGray;
+                float _GradeExemptOn;
             CBUFFER_END
+
+            // 우편함 52 — 결계 밖 물건 마스크(R8 · RealityGradeRenderPass 가 그림). 1 인 화소는 색 보정 전 원래 색.
+            TEXTURE2D_X(_GradeExemptMask);
 
             // 번짐 가장자리를 물감처럼 울퉁불퉁하게 만드는 값 노이즈
             float Hash21(float2 p)
@@ -157,6 +162,12 @@ Shader "Custom/RealityColorGrade"
                 // 우편함 47 — 데모 종료 뒤 타이틀(E-80). 1 이면 채도 0(밝기만 남긴다). 0 이면 예전과 같다.
                 if (_ForceGray > 0.5)
                     c = dot(c, float3(0.299, 0.587, 0.114)).xxx;
+                // 우편함 52 — 결계 밖 물건(F-3-1 · E-80): 마스크 화소는 어느 게이지에서나 원래 색. 0 이면 예전과 같다.
+                if (_GradeExemptOn > 0.5)
+                {
+                    half m = SAMPLE_TEXTURE2D_X(_GradeExemptMask, sampler_PointClamp, uv).r;
+                    c = lerp(c, saturate(orig.rgb), m);
+                }
                 return half4(c, orig.a);
             }
             ENDHLSL
