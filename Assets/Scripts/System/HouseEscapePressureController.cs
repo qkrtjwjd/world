@@ -326,6 +326,18 @@ public class HouseEscapePressureController : MonoBehaviour
     }
 
     /// <summary>
+    /// 우편함 60 (사용자 결정 2026-11-27) — BE#01 복귀 지점을 S#12(단검)가 끝나 조작이 돌아온 순간으로 다시 찍는다.
+    /// S#11 끝(<see cref="Begin"/>)에 찍은 지점을 덮어쓴다. 압박이 진행 중일 때만(다락방 상자 경로) 찍고, 그 밖에는 아무것도 하지 않는다.
+    /// 복귀하면 <see cref="ResumeAfterRestore"/> 가 Begin(false) 로 제한 시간을 처음부터 다시 흘린다. S#10 ~ S#12 는 다시 나오지 않는다.
+    /// </summary>
+    public static void ReanchorRewindPointAfterDagger()
+    {
+        if (_instance == null || !_instance._active) return;
+        SaveManager.Instance?.SaveRewindPoint();
+        Dbg.Log($"[탈출압박] 되감기 지점 다시 찍음 — S#12 끝(단검 · 조작 돌아옴) · 경과 {_instance._elapsed:0.00}초");
+    }
+
+    /// <summary>
     /// 현관문을 통과했습니다. 타이머와 전 연출을 즉시 해제합니다
     /// (F-6 「타이머·조임 정지 — 현관문 통과」 · C-14-2-2 문단 1060).
     ///

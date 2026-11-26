@@ -123,6 +123,9 @@ public class AtticBoxInteraction : MonoBehaviour
 
         RoomMaskController.EndEvent();
         YarnDialogue.UnlockPlayer(ctrl);
+
+        // 우편함 60 — BE#01 복귀 지점을 여기(S#12 끝 · 조작이 돌아온 순간)로 다시 찍는다. 단검 · F키 · 안내를 이미 지난 상태로 돌아온다.
+        HouseEscapePressureController.ReanchorRewindPointAfterDagger();
     }
 
     // ─── S#09 — 상자 ─────────────────────────────────────────────────────
