@@ -211,7 +211,8 @@ public class InspectableObjectManager : MonoBehaviour
             if (o == null) { _objects.RemoveAt(i); continue; }
 
             if (!o.isActiveAndEnabled || !o.CanInspect) continue;   // 세라 외출 전 잠금 · 조사 진행 중
-            float d = Vector2.Distance(o.transform.position, _playerTransform.position);
+            // 우편함 60 — 기준점(InspectPoint). 오프셋이 (0, 0)인 물건은 예전과 같다(transform.position).
+            float d = Vector2.Distance(o.InspectPoint, _playerTransform.position);
             if (d > o.Range || d >= best) continue;
             if (!SameArea(o, _playerTransform.position)) continue;
             best = d;

@@ -76,6 +76,9 @@ public class InspectableObject : MonoBehaviour
 
     [Header("감지")]
     [SerializeField] private float interactionRange = 0.75f;
+    [Tooltip("우편함 60 — 거리를 잴 기준점(물건 자리에서 이만큼 옮긴 곳). 기본 (0, 0) = 물건 자리 그대로. " +
+             "위쪽 줄 물건(부엌 마시멜로)처럼 아래 물건과 겹쳐 놓인 것만 쓴다.")]
+    [SerializeField] private Vector2 inspectPointOffset = Vector2.zero;
 
     [Tooltip("1회 오브젝트의 두 번째 조사부터 — 대사 대신 루의 모션(몸을 돌린다 등).")]
     public UnityEvent onRepeatInspect;
@@ -88,6 +91,8 @@ public class InspectableObject : MonoBehaviour
     public string CodeId => codeId;
     public Layer  ObjectLayer => layer;
     public float  Range => interactionRange;
+    /// <summary>우편함 60 — 조사 대상 고르기에 쓰는 기준점. 기준점 오프셋이 (0, 0)이면 transform.position 과 같다.</summary>
+    public Vector2 InspectPoint => (Vector2)transform.position + inspectPointOffset;
     public bool   IsRadioTarget => radioTarget && layer == Layer.Contrast;
 
     private bool _running = false;
