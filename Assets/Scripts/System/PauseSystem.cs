@@ -58,6 +58,7 @@ public class PauseSystem : MonoBehaviour
 
         bool pausePressed = Input.GetKeyDown(pauseKey) || Input.GetKeyDown(KeyCode.Backspace);
         if (!pausePressed) return;
+        if (QuitConfirmDialog.IsOpen) return;   // 창 닫기 확인창이 ESC 를 받는다(취소)
 
         // 설정 패널이 열려 있으면 먼저 닫기
         if (SettingsPanelUI.IsOpen)

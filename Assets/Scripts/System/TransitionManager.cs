@@ -38,6 +38,8 @@ public class TransitionManager : MonoBehaviour
     public static bool IsFadedIn { get; private set; } = false;
 
     private bool _isTransitioning = false;
+    /// <summary>페이드 전환(방 · 씬) 진행 중인가. 검은 화면 뒤에서 옮긴 자리는 카메라를 보간하지 않는 데 쓴다(RoomTransfer).</summary>
+    public bool IsTransitioning => _isTransitioning;
     private ClearSky.SimplePlayerController _ctrl;
     private Rigidbody2D _playerRb;
 
@@ -211,12 +213,18 @@ public class TransitionManager : MonoBehaviour
         _isTransitioning = true;
         LockPlayer();
 
-        yield return StartCoroutine(FadeRoutine(1f, fadeDuration, null));
+        yield return StartCoroutine(FadeRoutine(1f, fadeDuration, null, eased: true));
 
         onBlack?.Invoke();
         Physics2D.SyncTransforms();
 
-        yield return StartCoroutine(FadeRoutine(0f, fadeDuration, null));
+        // 검은 화면에서 잠깐 머문다 — 예전엔 옮긴 그 프레임에 밝아지기 시작해 방이 바뀌는 순간이 급했다.
+        //   카메라 스냅 · 물리 보간이 자리 잡을 틈도 된다. 문 · 순간이동 · 밤 시퀀스 끝(DoTransition)만이다 —
+        //   씬 전환 페이드(인트로 · S#01 첫 화면 · 보호 구역 §1 · §3)는 그대로다.
+        float hold = 0f;
+        while (hold < RoomBlackHold) { hold += Time.unscaledDeltaTime; yield return null; }
+
+        yield return StartCoroutine(FadeRoutine(0f, fadeDuration, null, eased: true));
 
         UnlockPlayer();
         _isTransitioning = false;
@@ -271,7 +279,10 @@ public class TransitionManager : MonoBehaviour
             SceneManager.LoadScene(sceneName);
     }
 
-    IEnumerator FadeRoutine(float targetAlpha, float duration, Action onComplete)
+    const float RoomBlackHold = 0.08f;
+
+    /// <param name="eased">true 면 부드러운 곡선(smoothstep) — 방 전환(DoTransition)만 쓴다. 씬 전환 · FadeToBlack 은 예전처럼 직선.</param>
+    IEnumerator FadeRoutine(float targetAlpha, float duration, Action onComplete, bool eased = false)
     {
         if (!fadeOverlay)
             fadeOverlay = CreateFadeOverlay();
@@ -288,7 +299,8 @@ public class TransitionManager : MonoBehaviour
         while (elapsed < duration)
         {
             elapsed += Time.unscaledDeltaTime;
-            fadeOverlay.alpha = Mathf.Lerp(startAlpha, targetAlpha, elapsed / duration);
+            float u = Mathf.Clamp01(elapsed / duration);
+            fadeOverlay.alpha = Mathf.Lerp(startAlpha, targetAlpha, eased ? u * u * (3f - 2f * u) : u);
             yield return null;
         }
 

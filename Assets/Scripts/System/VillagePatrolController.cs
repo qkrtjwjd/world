@@ -315,6 +315,12 @@ public class VillagePatrolController : MonoBehaviour
         // 집 구간의 지속형 압박과 구분되어야 한다(C-14-3: 마을과 반드시 다르게).
         ScreenEdgeEffectController.ShowEdge(new Color(0.05f, 0.05f, 0.08f, 0.5f), warningDuration);
 
+        // 세라의 빛이 잠깐 꺼지듯 낮아졌다 돌아온다(2026-12-04 사용자 결정). 경고 소리가 비어 있고 가장자리 효과를 끈
+        // 플레이어에게는 예고가 아무것도 없었다(E-34-1 필수). 기존 세기 펄스(sera_light_pulse)를 낮은 쪽으로 쓴다 —
+        // 표정 · 색 · 반경 · presence 는 그대로이고 발각 판정과 무관하다.
+        float dipDown = MoveValues.Get("마을_1회차예고_빛낮춤_세기", 0.1f);
+        StartCoroutine(SeraLightDirector.PulseFromYarn(dipDown, 0.3f, Mathf.Max(0.3f, warningDuration - 0.3f)));
+
         yield return new WaitForSeconds(warningDuration);
     }
 }

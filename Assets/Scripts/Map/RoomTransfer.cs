@@ -78,8 +78,15 @@ public class RoomTransfer : MonoBehaviour
         if (!inner.Contains(other.transform.position)) return;
 
         EnterRoom();
-        CameraFollow.Instance?.SetBound(roomBound, snap: false);
+        // 걸어서 방에 들어갈 때 카메라가 한 프레임에 툭 옮겨 가던 것을 부드럽게(마을 경계 CameraBoundZone 과 같은 보간).
+        // 2026-12-04 보호 구역 §2 사용자 승인 — 걸어서 넘는 경우만. 문 · 순간이동은 snap 그대로.
+        CameraFollow.Instance?.SetBound(roomBound, snap: false, blend: WalkedIn);
     }
+
+    /// <summary>걸어서 넘었는가 — 페이드 전환(문 · 순간이동 · 씬 로드) 중이면 아니다. 검은 화면 뒤에서 옮긴 경우 먼 자리에서 미끄러져 오지 않게 예전처럼 바로 맞춘다.</summary>
+    ///   씬을 연 직후 1초도 아니다 — S#01 첫 화면(보호 구역 §3)은 방 전경에 바로 붙어 있어야 한다.
+    static bool WalkedIn => Time.timeSinceLevelLoad > 1f
+        && (TransitionManager.Instance == null || !TransitionManager.Instance.IsTransitioning);
 
     private void OnTriggerExit2D(Collider2D other)
     {
@@ -88,7 +95,7 @@ public class RoomTransfer : MonoBehaviour
         {
             CurrentRoom = null;
             ExitRoom();
-            CameraFollow.Instance?.SetBound(null, snap: false);
+            CameraFollow.Instance?.SetBound(null, snap: false, blend: WalkedIn);   // 2026-12-04 보호 구역 §2 승인 — 위와 같음
         }
     }
 

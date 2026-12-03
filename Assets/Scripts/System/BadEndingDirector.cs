@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
@@ -263,7 +264,15 @@ public class BadEndingDirector : MonoBehaviour
     IEnumerator HouseOvertimeRoutine()
     {
         BeginPlayback();
+        yield return Skippable(HouseOvertimeBody(), "BE01_overtime");
 
+        yield return FadeOut();
+        EndPlayback();
+        EndingManager.TriggerBadEnding(BadEndingType.HouseSealed);
+    }
+
+    IEnumerator HouseOvertimeBody()
+    {
         // 즉시 암전(F-6 「암전 후 BE#01-b 부터 재생한다」). 조임이 없으므로 걷을 것도 없다.
         yield return FadeOut(instantBlackout);
         DaggerFilterController.Instance?.SwitchToFantasyForced();
@@ -273,10 +282,6 @@ public class BadEndingDirector : MonoBehaviour
         yield return RunBE01b_LivingWait();
         yield return RunBE01c_SeraReturn();
         yield return RunBE01d_ThreePlates();
-
-        yield return FadeOut();
-        EndPlayback();
-        EndingManager.TriggerBadEnding(BadEndingType.HouseSealed);
     }
 
     /// <summary>
@@ -303,7 +308,16 @@ public class BadEndingDirector : MonoBehaviour
         LuRoomBed.ReleaseForCutscene();
         BeginPlayback();
         _bedPath = true;
+        yield return Skippable(HouseBedBody(), "BE01_bed");
 
+        yield return FadeOut();
+        _bedPath = false;
+        EndPlayback();
+        EndingManager.TriggerBadEnding(BadEndingType.HouseSealed);
+    }
+
+    IEnumerator HouseBedBody()
+    {
         // 짧은 암전 → 루의 방 · 저녁. 저녁 빛은 거실 시간 경과의 마지막 단계와 같게 둔다(BE#01-b 와 같은 하루의 끝).
         yield return FadeOut(cutFadeDuration);
         DaggerFilterController.Instance?.SwitchToFantasyForced();
@@ -329,11 +343,6 @@ public class BadEndingDirector : MonoBehaviour
         yield return YarnDialogue.PlayIfExists(yarnNode_BE01d, false);
         if (!_diningCutDone) yield return CutToDining();
         yield return WaitBeat();
-
-        yield return FadeOut();
-        _bedPath = false;
-        EndPlayback();
-        EndingManager.TriggerBadEnding(BadEndingType.HouseSealed);
     }
 
     /// <summary>
@@ -355,7 +364,17 @@ public class BadEndingDirector : MonoBehaviour
     IEnumerator HouseSealedRoutine()
     {
         BeginPlayback();
+        yield return Skippable(HouseSealedBody(), "BE01_sealed");
+        Dbg.Log("[배드엔딩] BE#01 종료 — 엔딩 화면으로");
 
+        // 마지막 컷(식탁)에서 곧바로 암전한다. 먼저 정리하면 카메라가 루에게 되돌아간 화면이 엔딩 직전에 비친다(2026-09-27 실측).
+        yield return FadeOut();
+        EndPlayback();
+        EndingManager.TriggerBadEnding(BadEndingType.HouseSealed);
+    }
+
+    IEnumerator HouseSealedBody()
+    {
         Dbg.Log("[배드엔딩] BE#01-a 시작");
         yield return RunBE01a_SealedDoor();
         Dbg.Log("[배드엔딩] BE#01-b 시작");
@@ -364,12 +383,6 @@ public class BadEndingDirector : MonoBehaviour
         yield return RunBE01c_SeraReturn();
         Dbg.Log("[배드엔딩] BE#01-d 시작");
         yield return RunBE01d_ThreePlates();
-        Dbg.Log("[배드엔딩] BE#01 종료 — 엔딩 화면으로");
-
-        // 마지막 컷(식탁)에서 곧바로 암전한다. 먼저 정리하면 카메라가 루에게 되돌아간 화면이 엔딩 직전에 비친다(2026-09-27 실측).
-        yield return FadeOut();
-        EndPlayback();
-        EndingManager.TriggerBadEnding(BadEndingType.HouseSealed);
     }
 
     /// <remarks>
@@ -605,11 +618,7 @@ public class BadEndingDirector : MonoBehaviour
     IEnumerator CapturedHouseRoutine()
     {
         BeginPlayback();
-
-        Dbg.Log("[배드엔딩] BE#02-b 시작");
-        yield return RunBE02b_LockedRoom();
-        Dbg.Log("[배드엔딩] BE#02-c 시작");
-        yield return RunBE02c_TwoPlates();
+        yield return Skippable(CapturedHouseBody(), "BE02");
         Dbg.Log("[배드엔딩] BE#02 종료 — 엔딩 화면으로");
 
         // 마지막 컷(식탁)에서 곧바로 암전한다. 먼저 정리하면 카메라가 루에게 되돌아간 화면이 엔딩 직전에 비친다(2026-09-27 실측).
@@ -692,6 +701,57 @@ public class BadEndingDirector : MonoBehaviour
         _seraWalker?.Face(Vector2.down);
         PlaySfxIfNamed(sfxTablewareName);
         yield return new WaitForSecondsRealtime(beatSeconds * 2.5f);
+    }
+
+    IEnumerator CapturedHouseBody()
+    {
+        Dbg.Log("[배드엔딩] BE#02-b 시작");
+        yield return RunBE02b_LockedRoom();
+        Dbg.Log("[배드엔딩] BE#02-c 시작");
+        yield return RunBE02c_TwoPlates();
+    }
+
+    // ─── 길게 눌러 건너뛰기 (2026-12-04 사용자 결정) ─────────────────────────
+    //  같은 배드 엔딩을 두 번째 볼 때부터, 대사 넘김 키 · Enter · 좌클릭을 1초 누르고 있으면 남은 장면을 건너뛰고
+    //  암전 → 엔딩 화면으로 간다. 장면 자체(정본 D 연출)는 바꾸지 않는다. 화면에 안내를 띄우지 않는다(D [UI] 없음).
+    //  처음 본 기록은 계정 단위(PlayerPrefs) — 새 게임으로 지워지지 않는다.
+    //  구현: 본문 코루틴을 한 단계씩 직접 돌린다(중첩 IEnumerator 까지 펼침). 건너뛰면 그 자리에서 멈추고,
+    //  뒷정리(EndPlayback — 대사 중단 · 카메라 · 세라 · 소리)와 엔딩 전환은 원래대로 부른 쪽이 한다.
+    const string SeenKeyPrefix = "Account.BadEndingSeen_";
+    const float  SkipHoldSeconds = 1f;
+
+    IEnumerator Skippable(IEnumerator body, string seenKey)
+    {
+        bool allowed = PlayerPrefs.GetInt(SeenKeyPrefix + seenKey, 0) == 1;
+        float held = 0f;
+        int heldFrame = -1;
+        var stack = new Stack<IEnumerator>();
+        stack.Push(body);
+        while (stack.Count > 0)
+        {
+            if (allowed && heldFrame != Time.frameCount)   // 한 프레임에 한 번만 센다(펼친 단계는 같은 프레임에 여러 번 돈다)
+            {
+                heldFrame = Time.frameCount;
+                held = SkipKeyHeld() ? held + Time.unscaledDeltaTime : 0f;
+                if (held >= SkipHoldSeconds)
+                {
+                    Dbg.Log($"[배드엔딩] {seenKey} — 길게 눌러 건너뜀");
+                    break;
+                }
+            }
+            var top = stack.Peek();
+            if (!top.MoveNext()) { stack.Pop(); continue; }
+            if (top.Current is IEnumerator nested) { stack.Push(nested); continue; }
+            yield return top.Current;
+        }
+        PlayerPrefs.SetInt(SeenKeyPrefix + seenKey, 1);
+        PlayerPrefs.Save();
+    }
+
+    static bool SkipKeyHeld()
+    {
+        KeyCode k = SettingsManager.Instance != null ? SettingsManager.Instance.keyDialogueSkip : KeyCode.Space;
+        return Input.GetKey(k) || Input.GetKey(KeyCode.Return) || Input.GetMouseButton(0);
     }
 
     // ─── 재생 전후 ──────────────────────────────────────────────────────────

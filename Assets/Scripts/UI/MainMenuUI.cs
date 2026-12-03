@@ -127,6 +127,7 @@ public class MainMenuUI : MonoBehaviour
     public static void Show()
     {
         if (IsOpen) return;
+        if (QuitConfirmDialog.IsOpen) return;
         if (!CanOpen()) return;
 
         var inst = Instance;
@@ -171,7 +172,8 @@ public class MainMenuUI : MonoBehaviour
     void Update()
     {
         if (!IsOpen) return;
-        if (SettingsPanelUI.IsRebinding) return;   // 키 재설정 중에는 아무 키도 가로채지 않는다
+        if (SettingsPanelUI.IsRebinding) return;
+        if (QuitConfirmDialog.IsOpen) return;      // 창 닫기 확인창이 ESC 를 받는다   // 키 재설정 중에는 아무 키도 가로채지 않는다
 
         // 설정 탭에서 설정 패널을 바깥 클릭으로 닫았으면 아이템 탭으로 돌아간다
         if (_current == Tab.Settings && !SettingsPanelUI.IsOpen)

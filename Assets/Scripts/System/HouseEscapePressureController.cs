@@ -52,6 +52,13 @@ public class HouseEscapePressureController : MonoBehaviour
              "사이에는 정지한다. 간격 25 → 20 → 15 → 10 이 조여오는 속도를 전달한다.")]
     public float[] stageSeconds = { 20f, 45f, 65f, 80f };
 
+    [Header("마지막 신호 (2026-12-04 사용자 결정)")]
+    [Tooltip("4차(80초)와 끝(90초) 사이에 신호가 없어, 가장자리 효과를 끈 플레이어에게는 저음 말고 아무것도 없었다. " +
+             "이 시점에 한 번 소리를 낸다. 단계 값(가장자리 · 복도 · 저음)은 건드리지 않는다 — 단계 사이 정지(C-14-2-1)는 그대로.")]
+    public float lastBeatSeconds = 86f;
+    [Tooltip("AudioManager 에 등록된 이름만. 비우면 무음.")]
+    public string lastBeatSfxName = "heartbeat";
+
     [Tooltip("F-6 「단계 전환은 0.4초 이내에 끝낸다」. 전환이 끝나면 다음 단계까지 어떤 값도 변하지 않는다.")]
     public float stageTransitionDuration = 0.4f;
 
@@ -144,6 +151,7 @@ public class HouseEscapePressureController : MonoBehaviour
 
     /// <summary>현재 조임 단계. 0 = 발동만 하고 아직 아무 변화 없음, 1~4 = F-6 의 1~4차.</summary>
     int   _stage;
+    bool  _lastBeatDone;
 
     /// <summary>단계 전환 진행도 0~1. 1 이면 전환이 끝났고 다음 단계까지 값이 고정된다.</summary>
     float _transition = 1f;
@@ -369,6 +377,7 @@ public class HouseEscapePressureController : MonoBehaviour
     void ResetStageState()
     {
         _stage      = 0;
+        _lastBeatDone = false;
         _transition = 1f;
         _edgeAlpha  = _fromEdgeAlpha  = 0f;
         _edgeRatio  = _fromEdgeRatio  = 0f;
@@ -398,6 +407,14 @@ public class HouseEscapePressureController : MonoBehaviour
 
         AdvanceTransition();
         ApplyStageValues();
+
+        if (!_lastBeatDone && lastBeatSeconds > 0f && _elapsed >= lastBeatSeconds && _elapsed < timeLimit)
+        {
+            _lastBeatDone = true;
+            if (!string.IsNullOrEmpty(lastBeatSfxName) && AudioManager.Instance != null && AudioManager.Instance.HasSound(lastBeatSfxName))
+                AudioManager.Instance.Play(lastBeatSfxName);
+            Dbg.Log($"[탈출압박] 마지막 신호 — 경과 {_elapsed:F1}초 · 소리 {lastBeatSfxName}");
+        }
 
         if (_elapsed >= timeLimit) StartCoroutine(FailRoutine());
     }

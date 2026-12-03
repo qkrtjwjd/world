@@ -69,6 +69,9 @@ public class SeraVision : MonoBehaviour
     [Header("발각")]
     [Tooltip("시야 안에 이 시간(초)만큼 머물러야 발각된다. 정본 2초.")]
     public float detectionTime = 2f;
+    [Tooltip("시야 밖에서 쌓인 시간이 빠지는 빠르기(배). 2 = 머문 시간의 절반 만에 0. " +
+             "2026-12-04 사용자 결정 — 예전엔 벗어나는 순간 0 이었다.")]
+    public float sightDecayRate = 2f;
 
     [Header("차단")]
     [Tooltip("시야를 막는 레이어 — 건물 · 담(Wall). 세 상태 모두에 적용된다.\n" +
@@ -215,7 +218,10 @@ public class SeraVision : MonoBehaviour
 
         if (!PlayerInSight)
         {
-            _timeInSight = 0f;
+            // 시야 밖이면 쌓인 시간이 서서히 빠진다(2026-12-04 사용자 결정). 예전엔 한 프레임만 벗어나도 0 이라
+            // 시야 가장자리를 들락날락하면 영영 안 들켰고, 가장자리 떨림은 판정이 제멋대로처럼 느껴졌다.
+            // 상태 · 방향이 바뀔 때의 초기화(「새 시야에 들어온 순간부터 2초」)는 그대로다.
+            _timeInSight = Mathf.Max(0f, _timeInSight - Time.deltaTime * sightDecayRate);
             return;
         }
 

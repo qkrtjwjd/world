@@ -36,7 +36,7 @@ public class CursorAutoHide : MonoBehaviour
         _lastPos = pos;
         _idle = active ? 0f : _idle + Time.unscaledDeltaTime;
 
-        bool mouseWanted = MainMenuUI.IsOpen || SettingsPanelUI.IsOpen || SolTradeUI.IsOpen
+        bool mouseWanted = MainMenuUI.IsOpen || SettingsPanelUI.IsOpen || SolTradeUI.IsOpen || QuitConfirmDialog.IsOpen
                            || DialogueLogUI.IsOpen || NameEntryUI.IsOpen || JournalUI.IsOpen
                            || BattleSystem.IsActive || HackSlashCombatManager.IsActive   // 액션 전투는 마우스로 조준한다
                            || SceneManager.GetActiveScene().name == SceneNames.Title;
