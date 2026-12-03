@@ -125,11 +125,12 @@ public class DialogueBlipHandler : ActionMarkupHandler
         // 문장부호 뒤 잠깐 쉰다 — 예전엔 「…」「.」「,」가 글자와 같은 빠르기로 흘러가 숨 쉴 자리가 없었다.
         //   앞 글자가 문장부호이고 지금 글자는 문장부호가 아닐 때만(「…?!」 같은 묶음은 끝에서 한 번).
         //   빨리 넘기기(cancellationToken)면 바로 끝난다. 설정의 대사 속도로 나눈다.
-        int ms = PunctuationPauseMs(text, currentCharacterIndex);
+        //   「…」 뒤는 F-4-4(E-79) 「「…」에서 0.4초 멈춘다」 — 설정 배율과 무관한 고정값. 나머지는 E-90 에서 더한 것.
+        int ms = PunctuationPauseMs(text, currentCharacterIndex, out bool fixedPause);
         if (ms > 0 && !cancellationToken.IsCancellationRequested)
         {
-            float speed = SettingsManager.Instance != null && SettingsManager.Instance.dialogueSpeed > 0f
-                ? SettingsManager.Instance.dialogueSpeed : 1f;
+            float speed = fixedPause || SettingsManager.Instance == null || SettingsManager.Instance.dialogueSpeed <= 0f
+                ? 1f : SettingsManager.Instance.dialogueSpeed;
             return YarnTask.Delay(Mathf.RoundToInt(ms / speed), cancellationToken);
         }
         return YarnTask.CompletedTask;
@@ -137,15 +138,20 @@ public class DialogueBlipHandler : ActionMarkupHandler
 
     const int CommaPauseMs    = 80;
     const int SentencePauseMs = 250;
+    const int EllipsisPauseMs = 400;   // F-4-4 「「…」에서 0.4초 멈춘다」(E-79)
 
     static bool IsPunct(char c) => c == ',' || c == '.' || c == '?' || c == '!' || c == '…' || c == '~';
 
     /// <summary>글자 i 를 보이기 전에 쉴 시간(ms). 앞 글자가 문장부호 묶음의 끝일 때만.</summary>
-    static int PunctuationPauseMs(string text, int i)
+    static int PunctuationPauseMs(string text, int i, out bool fixedPause)
     {
+        fixedPause = false;
         if (text == null || i <= 0 || i > text.Length - 1) return 0;
         char prev = text[i - 1], cur = text[i];
         if (!IsPunct(prev) || IsPunct(cur)) return 0;
+        // 묶음 안에 「…」가 있으면 0.4초(고정) — 「…?」「?…」도 같다.
+        for (int k = i - 1; k >= 0 && IsPunct(text[k]); k--)
+            if (text[k] == '…') { fixedPause = true; return EllipsisPauseMs; }
         return prev == ',' ? CommaPauseMs : SentencePauseMs;
     }
 
