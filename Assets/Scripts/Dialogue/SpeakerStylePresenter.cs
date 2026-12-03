@@ -261,7 +261,10 @@ public class SpeakerStylePresenter : DialoguePresenterBase
         {
             if (linePresenter != null && linePresenter.Typewriter is LetterTypewriter lt)
             {
-                lt.CharactersPerSecond = Mathf.RoundToInt(style.cps);
+                // 설정의 대사 속도 배율도 곱한다 — 예전엔 이 화자 줄만 「빠르게」를 골라도 36자/초 그대로였다.
+                float mul = SettingsManager.Instance != null && SettingsManager.Instance.dialogueSpeed > 0f
+                    ? SettingsManager.Instance.dialogueSpeed : 1f;
+                lt.CharactersPerSecond = Mathf.Max(1, Mathf.RoundToInt(style.cps * mul));
                 _speedOverridden = true;
             }
             return;

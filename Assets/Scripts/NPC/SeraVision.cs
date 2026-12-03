@@ -88,6 +88,9 @@ public class SeraVision : MonoBehaviour
     /// </summary>
     public event Action<Vector2> OnTurnedToSound;
 
+    /// <summary>돌아봄이 끝나 원래 보던 쪽으로 돌아온 순간 발행된다. 인자는 돌아온 방향. 스프라이트도 같이 돌린다.</summary>
+    public event Action<Vector2> OnLookBackEnded;
+
     /// <summary>현재 시야 안에 플레이어가 있는지. 1회차의 "그 자리를 벗어나면 넘어간다" 판정에 쓴다.</summary>
     public bool PlayerInSight { get; private set; }
 
@@ -123,6 +126,7 @@ public class SeraVision : MonoBehaviour
     float           _timeInSight;
     Transform       _player;
     SeraVisionState _stateBeforeLookBack = SeraVisionState.Inspecting;
+    Vector2         _facingBeforeLookBack;
     Coroutine       _lookBackRoutine;
 
     // ── 상태 ─────────────────────────────────────────────────────────────────
@@ -163,7 +167,7 @@ public class SeraVision : MonoBehaviour
 
     IEnumerator LookBackRoutine(Vector2 direction)
     {
-        if (State != SeraVisionState.LookingBack) _stateBeforeLookBack = State;
+        if (State != SeraVisionState.LookingBack) { _stateBeforeLookBack = State; _facingBeforeLookBack = facing; }
 
         if (clickTurnDelay > 0f) yield return new WaitForSeconds(clickTurnDelay);
 
@@ -174,9 +178,12 @@ public class SeraVision : MonoBehaviour
 
         yield return new WaitForSeconds(Mathf.Max(0f, lookBackHold));
 
+        // 원래 보던 쪽으로 돌아온다 — 예전엔 상태만 돌아오고 방향은 소리 쪽에 남아, 걷는 방향과 보는 방향이 달랐다.
         State            = _stateBeforeLookBack;
+        if (_facingBeforeLookBack.sqrMagnitude > 0.0001f) facing = _facingBeforeLookBack;
         _timeInSight     = 0f;
         _lookBackRoutine = null;
+        OnLookBackEnded?.Invoke(facing);
     }
 
     // ── 판정 ─────────────────────────────────────────────────────────────────
@@ -245,6 +252,8 @@ public class SeraVision : MonoBehaviour
     public void SetFacing(Vector2 direction)
     {
         if (direction.sqrMagnitude < 0.0001f) return;
+        // 돌아보는 중에는 돌아올 방향만 갈아 둔다(SetState 와 같은 방식) — 예전엔 꺾이는 곳에서 돌아봄이 말없이 끊겼다.
+        if (State == SeraVisionState.LookingBack) { _facingBeforeLookBack = direction.normalized; return; }
         facing = direction.normalized;
         _timeInSight = 0f;
     }

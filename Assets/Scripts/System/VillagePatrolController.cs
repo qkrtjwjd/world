@@ -192,15 +192,28 @@ public class VillagePatrolController : MonoBehaviour
         if (lu != null) SeraPatrol.Instance?.LookAwayFrom(lu.transform.position);
         if (patrolNow != null)
         {
+            // 고개를 돌린 채 잠깐 선다 — 멈춤이 풀리면 걷는 쪽을 다시 보므로(SeraPatrol), 바로 풀면 돌리는 모습이 보이지 않는다.
+            float hold = MoveValues.Get("마을_1회차발각_고개돌림_초", 0.6f);
+            float h = 0f;
+            while (h < hold) { h += Time.deltaTime; yield return null; }
             patrolNow.SetPaused(false);
             Dbg.Log($"[마을순찰] 1회차 발각 끝 — 세라 다시 걷기 {(Vector2)patrolNow.transform.position}");
         }
 
         // 그 자리를 벗어날 때까지 같은 대사를 반복하지 않는다.
+        //   예전엔 「시야 밖」만 기다렸는데, 위에서 세라가 고개를 돌리니 바로 다음 프레임에 풀렸다 —
+        //   루가 가만히 서 있어도 시야가 돌아오면 「…루?」가 다시 나왔다. 발각 자리에서 일정 거리를 벗어나야 푼다.
         var vision = SeraPatrol.Instance != null
             ? SeraPatrol.Instance.GetComponentInChildren<SeraVision>() : null;
+        if (lu != null)
+        {
+            Vector2 spot = lu.transform.position;
+            float leave = MoveValues.Get("마을_1회차발각_벗어남_거리", 1.0f);
+            yield return new WaitUntil(() => lu == null
+                || Vector2.Distance(lu.transform.position, spot) >= leave);
+        }
         if (vision != null)
-            yield return new WaitUntil(() => !vision.PlayerInSight);
+            yield return new WaitUntil(() => vision == null || !vision.PlayerInSight);
 
         _handlingSighting = false;
     }

@@ -223,8 +223,9 @@ public class EnemyAI : MonoBehaviour
 
         yield return _waitAttackDuration;
 
-        // SetChase(false) 또는 도주 중이면 데미지 취소 (모드 전환 시 잔여 공격 방지)
-        if (_state == AIState.Idle || _state == AIState.Flee) yield break;
+        // SetChase(false) 또는 도주 중이면 데미지 취소 (모드 전환 시 잔여 공격 방지).
+        // 덤비는 사이 루에게 맞아 밀려나는 중(Knockback)이어도 취소한다 — 예전엔 맞혀도 공격이 그대로 들어왔다.
+        if (_state == AIState.Idle || _state == AIState.Flee || _state == AIState.Knockback) yield break;
 
         // 아직 사거리 안이면 실제 피해
         if (_player != null)
@@ -246,11 +247,15 @@ public class EnemyAI : MonoBehaviour
                     _enemyHealth.TakeRealityDamage(damage * reflectPct / 100f);
 
                 // 플레이어에게 넉백
+                // 예전엔 AddForce 를 줬지만 루 컨트롤러가 다음 물리 주기에 속도를 덮어써 밀림이 보이지 않았다.
+                // 컨트롤러에 잠깐(0.15초) 조작을 넘겨받게 하고 같은 크기로 민다. 맞은 깜빡임도 거기서 한다.
                 Rigidbody2D playerRb = _playerRb;
                 if (playerRb != null)
                 {
                     Vector2 dir = ((Vector2)_player.position - (Vector2)transform.position).normalized;
-                    playerRb.AddForce(dir * knockbackForce, ForceMode2D.Impulse);
+                    var ctrl = playerRb.GetComponent<ClearSky.SimplePlayerController>();
+                    if (ctrl != null) ctrl.Knockback(dir * (knockbackForce / Mathf.Max(0.01f, playerRb.mass)));
+                    else playerRb.AddForce(dir * knockbackForce, ForceMode2D.Impulse);
                 }
             }
         }

@@ -129,6 +129,13 @@ public class InspectableObjectManager : MonoBehaviour
         KeyCode key = SettingsManager.Instance?.keyInteract ?? KeyCode.E;
         bool pressed = KeyInput.GetKeyDown(key);
 
+        // 누른 프레임에 대상을 바로 다시 고른다 — 0.1초 주기 갱신을 기다리면 범위에 막 들어온 첫 누름이 「대상 없음」에 걸렸다.
+        if (pressed)
+        {
+            RefreshClosest();
+            InteractionManager.InstanceIfExists?.RefreshNow();
+        }
+
         // 2026-11-01: 「첫 누름에 반응하지 않았다」(사용자 직접 플레이 · 밑서랍 3 · 다락방 상자 · 마당 각설탕)의 원인을 남긴다.
         //   배치 실측에서는 판정 범위 · 트리거 등록이 멈춘 뒤 1초 내내 유지돼 재현되지 않았다. 에디터 · 개발 빌드에서만 찍힌다.
         if (_closest == null || _cooldown > 0f)
@@ -142,12 +149,16 @@ public class InspectableObjectManager : MonoBehaviour
         if (YarnDialogue.IsRunning) { if (pressed) Dbg.Log($"[조사] {key} 무시 — 대화 진행 중 ({_closest.name})"); return; }
         if (PlayerInputLock.Instance != null && PlayerInputLock.Instance.IsLocked) { if (pressed) Dbg.Log($"[조사] {key} 무시 — 조작 잠김 ({_closest.name})"); return; }
 
-        // 진행 오브젝트(문·상자 등)가 사정거리에 있으면 그쪽이 우선이다. 조사 오브젝트에는
-        // 표시가 없으므로 플레이어가 노린 것은 표시가 뜬 쪽이다.
-        if (InteractionManager.InstanceIfExists?.HasActiveTarget == true) return;
+        // 진행 오브젝트(문·상자 등)가 사정거리에 있으면 대개 그쪽이 우선이다. 단 표시 없는 진행 트리거보다
+        // 조사 물건이 루에게 더 가까우면 조사가 받는다(InspectWinsOverTrigger) — 예전엔 보이지 않는 문 트리거 안에
+        // 서 있으면 눈앞의 선반 · 식탁이 조사되지 않았다.
+        if (InteractionManager.InstanceIfExists?.HasActiveTarget == true && !InspectWinsOverTrigger()) return;
 
         if (!pressed) return;
 
+        // 조사하는 물건 쪽을 본다 — 예전엔 등진 채 물건을 조사하고 대사도 등진 채였다.
+        //   물건마다 따로 방향을 정하는 연출(소파 앉기 등)은 Inspect 안에서 다시 돌리므로 그쪽이 이긴다.
+        LuPose.Face(_playerTransform, (Vector2)_closest.InspectPoint - (Vector2)_playerTransform.position);
         _closest.Inspect();
         _cooldown = 0.5f;
         // 같은 입력으로 진행 오브젝트가 뒤이어 발동하지 않도록 그쪽 쿨타임도 함께 건다.
@@ -198,6 +209,30 @@ public class InspectableObjectManager : MonoBehaviour
         }
         var p = GameObject.FindWithTag("Player");
         if (p != null) _playerTransform = p.transform;
+    }
+
+    /// <summary>대상을 지금 다시 고른다(키를 누른 프레임에 쓴다).</summary>
+    public void RefreshNow()
+    {
+        if (_playerTransform == null) TryFindPlayer();
+        if (_playerTransform != null) RefreshClosest();
+    }
+
+    /// <summary>
+    /// 같은 E 누름을 진행 트리거와 조사 물건이 같이 노릴 때 조사 쪽이 받는가. 두 매니저가 같은 값을 보고 정한다.
+    /// 조사 물건이 더 가깝고, 트리거가 문구를 띄우지 않는 것(showPrompt 꺼짐)일 때만 true. 그 밖에는 예전처럼 트리거가 우선이다.
+    /// </summary>
+    public static bool InspectWinsOverTrigger()
+    {
+        var m = InstanceIfExists;
+        var im = InteractionManager.InstanceIfExists;
+        if (m == null || im == null || m._closest == null || m._playerTransform == null) return false;
+        var t = im.ActiveTarget;
+        if (t == null || t.showPrompt) return false;
+        Vector2 lu = m._playerTransform.position;
+        float inspectD  = Vector2.Distance(m._closest.InspectPoint, lu);
+        float triggerD  = Vector2.Distance(t.transform.position, lu);
+        return inspectD < triggerD;
     }
 
     private void RefreshClosest()

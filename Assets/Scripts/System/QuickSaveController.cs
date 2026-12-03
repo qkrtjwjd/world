@@ -39,6 +39,17 @@ public class QuickSaveController : MonoBehaviour
                       ? SettingsManager.Instance.keyQuickSave : KeyCode.F5;
         if (!Input.GetKeyDown(key)) return;
         if (SaveManager.Instance == null) return;
+        // 설정에서 키를 다시 정하는 중이면 그 누름은 키 지정이다 — 저장도 안내도 하지 않는다.
+        if (SettingsPanelUI.IsRebinding) return;
+
+        // 직접 누른 빠른 저장만 더 막는다(자동 저장은 SaveCheckpoint 기준 그대로). 컷씬 · 페이드로 조작이 잠긴 동안,
+        // 사망 화면, 메뉴가 시간을 멈춘 동안 저장하면 불러올 때 컷씬 한가운데 · 죽은 상태로 돌아왔다.
+        if ((PlayerInputLock.Instance != null && PlayerInputLock.Instance.IsLocked)
+            || BattleDeathScreen.IsShowing || MainMenuUI.IsOpen || SettingsPanelUI.IsOpen)
+        {
+            ShowToast("지금은 저장할 수 없습니다");
+            return;
+        }
 
         // 명시적 사용자 요청이므로 자동 저장용 디바운스를 건너뛴다 (방금 자동 저장돼도 즉시 저장)
         switch (SaveManager.Instance.SaveCheckpoint("빠른 저장", bypassDebounce: true))

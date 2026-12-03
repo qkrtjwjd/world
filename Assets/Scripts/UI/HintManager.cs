@@ -200,7 +200,7 @@ public class HintManager : MonoBehaviour
         while (t < duration && !dismissed)
         {
             if (KeyInput.GetKeyDown(dismissKey)) dismissed = true;
-            t += Time.unscaledDeltaTime;
+            if (!MenuCovering) t += Time.unscaledDeltaTime;   // 메뉴에 가려진 동안은 시간을 세지 않는다
             yield return null;
         }
         Dbg.Log($"[힌트] 글자만 힌트 사라짐 시작 — {(dismissed ? "키" : "시간")} · 시각 {Time.unscaledTime:0.00}");
@@ -216,6 +216,12 @@ public class HintManager : MonoBehaviour
         _group.alpha = 0f;
         _activeCoroutine = null;
     }
+
+    /// <summary>
+    /// 메뉴 · 설정이 힌트를 덮고 있는가. 힌트 캔버스(94)가 메뉴(96) 아래라, 예전엔 메뉴를 연 사이 힌트가 가려진 채 시간이 다 가서
+    /// 통산 1회 힌트를 영영 못 봤다 — 덮인 동안은 유지 시간을 세지 않는다.
+    /// </summary>
+    static bool MenuCovering => MainMenuUI.IsOpen || SettingsPanelUI.IsOpen;
 
     /// <summary>표시 중인 힌트를 즉시 숨긴다.</summary>
     public static void HideCurrent()
@@ -273,7 +279,7 @@ public class HintManager : MonoBehaviour
         t = 0f;
         while (t < duration)
         {
-            t += Time.unscaledDeltaTime;
+            if (!MenuCovering) t += Time.unscaledDeltaTime;   // 메뉴에 가려진 동안은 시간을 세지 않는다
             yield return null;
         }
 

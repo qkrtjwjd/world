@@ -87,6 +87,8 @@ public class DialogueBlipHandler : ActionMarkupHandler
         }
     }
 
+    void OnDisable() { IsTyping = false; LineWaiting = false; }
+
     void OnDestroy()
     {
         if (_src == null) return;
@@ -96,7 +98,22 @@ public class DialogueBlipHandler : ActionMarkupHandler
 
     public override void OnPrepareForLine(MarkupParseResult line, TMP_Text text) { }
 
-    public override void OnLineDisplayBegin(MarkupParseResult line, TMP_Text text) => _line = null;
+    /// <summary>
+    /// 지금 대사 글자가 찍히는 중인가. 타자기가 줄을 시작하면 true, 다 보이거나 줄이 닫히면 false.
+    /// 대사 넘김 입력(YarnCommandBridge)이 「글자 다 보이기」와 「다음 줄」을 가르는 데 쓴다.
+    /// 이 타자기를 거치지 않는 줄이면 계속 false — 예전처럼 한 번에 넘어간다(멈추지 않는 쪽이 안전).
+    /// </summary>
+    public static bool IsTyping { get; private set; }
+
+    /// <summary>한 줄이 다 보이고 넘김을 기다리는 중인가(「다음」 표시 · <see cref="DialogueNextIndicator"/>).</summary>
+    public static bool LineWaiting { get; private set; }
+
+    public override void OnLineDisplayBegin(MarkupParseResult line, TMP_Text text)
+    {
+        _line = null;
+        IsTyping = true;
+        LineWaiting = false;
+    }
 
     public override YarnTask OnCharacterWillAppear(int currentCharacterIndex, MarkupParseResult line, CancellationToken cancellationToken)
     {
@@ -104,12 +121,37 @@ public class DialogueBlipHandler : ActionMarkupHandler
         _line ??= BeginLine(SpeakerStylePresenter.CurrentSpeakerId);
         string text = line.Text;
         if (text != null && currentCharacterIndex < text.Length) Letter(_line, text[currentCharacterIndex]);
+
+        // 문장부호 뒤 잠깐 쉰다 — 예전엔 「…」「.」「,」가 글자와 같은 빠르기로 흘러가 숨 쉴 자리가 없었다.
+        //   앞 글자가 문장부호이고 지금 글자는 문장부호가 아닐 때만(「…?!」 같은 묶음은 끝에서 한 번).
+        //   빨리 넘기기(cancellationToken)면 바로 끝난다. 설정의 대사 속도로 나눈다.
+        int ms = PunctuationPauseMs(text, currentCharacterIndex);
+        if (ms > 0 && !cancellationToken.IsCancellationRequested)
+        {
+            float speed = SettingsManager.Instance != null && SettingsManager.Instance.dialogueSpeed > 0f
+                ? SettingsManager.Instance.dialogueSpeed : 1f;
+            return YarnTask.Delay(Mathf.RoundToInt(ms / speed), cancellationToken);
+        }
         return YarnTask.CompletedTask;
     }
 
-    public override void OnLineDisplayComplete() { }
+    const int CommaPauseMs    = 80;
+    const int SentencePauseMs = 250;
 
-    public override void OnLineWillDismiss() { }
+    static bool IsPunct(char c) => c == ',' || c == '.' || c == '?' || c == '!' || c == '…' || c == '~';
+
+    /// <summary>글자 i 를 보이기 전에 쉴 시간(ms). 앞 글자가 문장부호 묶음의 끝일 때만.</summary>
+    static int PunctuationPauseMs(string text, int i)
+    {
+        if (text == null || i <= 0 || i > text.Length - 1) return 0;
+        char prev = text[i - 1], cur = text[i];
+        if (!IsPunct(prev) || IsPunct(cur)) return 0;
+        return prev == ',' ? CommaPauseMs : SentencePauseMs;
+    }
+
+    public override void OnLineDisplayComplete() { IsTyping = false; LineWaiting = true; }
+
+    public override void OnLineWillDismiss() { IsTyping = false; LineWaiting = false; }
 
     /// <summary>화자 ID 로 한 줄을 시작한다. null · 공백 = 나레이션, 표에 없는 화자 = 루.</summary>
     public LineState BeginLine(string speakerId)

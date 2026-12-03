@@ -178,7 +178,7 @@ public class GaugeManager : PersistentSingleton<GaugeManager>
         float elapsed = 0f;
         while (elapsed < showFadeDuration)
         {
-            elapsed += Time.deltaTime;
+            elapsed += Time.unscaledDeltaTime;   // 시간이 멈춘 동안(메뉴 · 턴제) 켜져도 나타나게
             SetSliderAlpha(Mathf.Clamp01(elapsed / showFadeDuration));
             yield return null;
         }

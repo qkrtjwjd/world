@@ -136,7 +136,7 @@ public class DaggerFilterController : MonoBehaviour
         // ⚠ 토글이 열리기 전(S#12 이전)에는 띄우지 않는다. 쓸 수 없는 키를 안내하게 된다.
         if (_filterObjects.Length > 0 && GameState.isDaggerToggleUnlocked)
             HintManager.ShowHint("dagger_filter",
-                $"단검을 뽑으면 진짜가 보입니다. [{SettingsManager.Instance?.keyDagger ?? KeyCode.F}]", 5f);  // D 문단 403 — DaggerPickupCutscene 과 같은 문구
+                $"단검을 뽑으면 현실이 보입니다. [{SettingsPanelUI.KeyLabel(SettingsManager.Instance?.keyDagger ?? KeyCode.F)}]", 5f);  // 드라이브 D(11-22) — DaggerPickupCutscene 과 같은 문구(우편함 29 에서 그쪽만 바뀌었다)
     }
 
     void Update()

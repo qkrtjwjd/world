@@ -613,19 +613,32 @@ public class SettingsPanelUI : MonoBehaviour
 
     void Update()
     {
-        if (_rebindingSlot < 0) return;
+        if (_rebindingSlot < 0)
+        {
+            // 마우스로 빈 곳을 누르거나 탭을 다시 만들면 선택이 사라져 방향키가 먹지 않았다 — 비었으면 첫 항목을 고른다.
+            if (IsOpen) MenuFocus.RestoreOnNavigate(transform);
+            return;
+        }
         if (!Input.anyKeyDown) return;
         foreach (KeyCode kc in System.Enum.GetValues(typeof(KeyCode)))
         {
             if (kc == KeyCode.Mouse0 || kc == KeyCode.Mouse1) continue;
             if (!Input.GetKeyDown(kc)) continue;
             if (kc == KeyCode.Escape) { _rebindingSlot = -1; _rebindEndFrame = Time.frameCount; return; }
+            // 이동(WASD · 방향키) · 일시정지 대체(Backspace)는 코드에 박힌 키라 다른 동작에 줄 수 없다 — 무시하고 계속 기다린다.
+            //   예전엔 상호작용을 W 로 바꾸면 말없이 받아들여 위로 걸을 때마다 상호작용이 났다.
+            if (IsReservedKey(kc)) continue;
             ApplyRebind(_rebindingSlot, kc);
             _rebindingSlot = -1;
             _rebindEndFrame = Time.frameCount;
             return;
         }
     }
+
+    static bool IsReservedKey(KeyCode kc) =>
+        kc == KeyCode.W || kc == KeyCode.A || kc == KeyCode.S || kc == KeyCode.D
+        || kc == KeyCode.UpArrow || kc == KeyCode.DownArrow || kc == KeyCode.LeftArrow || kc == KeyCode.RightArrow
+        || kc == KeyCode.Backspace;
 
     void ApplyRebind(int slot, KeyCode kc)
     {
@@ -785,7 +798,8 @@ public class SettingsPanelUI : MonoBehaviour
         }
     }
 
-    static string KeyLabel(KeyCode kc)
+    /// <summary>화면에 보이는 키 이름(설정 · 힌트 · 전투 안내가 같이 쓴다).</summary>
+    public static string KeyLabel(KeyCode kc)
     {
         return kc switch
         {

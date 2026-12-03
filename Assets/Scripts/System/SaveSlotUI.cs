@@ -30,7 +30,7 @@ public class SaveSlotUI : MonoBehaviour
         // v6 이하 세이브는 playerName이 비어 있으므로 기본 이름으로 표시
         string name = string.IsNullOrWhiteSpace(data.playerName) ? PlayerIdentity.DefaultName : data.playerName;
         // 슬롯 버튼 높이가 40 이라 두 줄까지만 들어간다(네 줄이면 위아래로 넘친다).
-        return $"{name}  Lv.{data.playerLevel} · {data.sceneName} · {time}\n{data.saveDate}";
+        return $"{name}  Lv.{data.playerLevel} · {SceneNames.DisplayName(data.sceneName)} · {time}\n{data.saveDate}";
     }
 
     public void OnClickSave()

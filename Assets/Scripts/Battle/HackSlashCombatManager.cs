@@ -68,6 +68,7 @@ public class HackSlashCombatManager : MonoBehaviour
     private bool  _finisherOpen;
     private float _finisherOpenedAt;
     private bool  _enemySpared;      // 이탈 시간 경과로 적이 도주 → 불살 성립
+    private bool  _finisherPressed;  // 마무리 키 — Update 가 받아 두고 0.2초 폴링이 쓴다(폴링 안 GetKeyDown 은 누름 대부분을 놓쳤다)
 
     /// <summary>마지막으로 공격이 발생한 Time.time. GaugeManager의 복원 타이머가 감시합니다.</summary>
     public float LastCombatActivityTime { get; private set; } = -999f;
@@ -185,6 +186,7 @@ public class HackSlashCombatManager : MonoBehaviour
         // 4. 마무리 구간 상태 초기화 — 전투 단위다
         _weakpointShown = false;
         _finisherOpen   = false;
+        _finisherPressed = false;
         _enemySpared    = false;
         ShowFinisherPrompt("");
 
@@ -236,6 +238,13 @@ public class HackSlashCombatManager : MonoBehaviour
     //     곧 불살이 되어 액션 쪽 불살이 가장 쉬운 행동이 된다(F-2-6 ※ · C-6-3).
     //  ⚠ 의도하지 않은 몰살이 발생할 수 있다. 막지 않는다. 확인 창을 넣지 않는다.
     // ─────────────────────────────────────────────
+    void Update()
+    {
+        // 마무리 키는 매 프레임 받는다. 판정은 TickFinisherWindow 가 한다.
+        if (_isCombatActive && _finisherOpen && Input.GetKeyDown(finisherKey))
+            _finisherPressed = true;
+    }
+
     void TickFinisherWindow()
     {
         if (_activeEnemyHealth == null || _activeEnemyHealth.maxHealth <= 0f) return;
@@ -254,15 +263,17 @@ public class HackSlashCombatManager : MonoBehaviour
             if (ratio > finisherHealthRatio) return;
 
             _finisherOpen     = true;
+            _finisherPressed  = false;
             _finisherOpenedAt = Time.time;
             if (_activeEnemyAI != null) _activeEnemyAI.SetChase(false);  // 물러나는 동작만 한다
-            ShowFinisherPrompt($"[{finisherKey}] 숨통을 끊는다");
+            ShowFinisherPrompt($"[{SettingsPanelUI.KeyLabel(finisherKey)}] 숨통을 끊는다");
             BattleTutorialDirector.Instance?.OnFinisherWindowOpened();
             return;
         }
 
-        if (Input.GetKeyDown(finisherKey))
+        if (_finisherPressed)
         {
+            _finisherPressed = false;
             ShowFinisherPrompt("");
             _enemyKilled = true;
             _activeEnemyHealth.TakeRealityDamage(_activeEnemyHealth.currentHealth);

@@ -64,7 +64,16 @@ public class CameraDirector : MonoBehaviour
     }
 
     void OnEnable()  => UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
-    void OnDisable() => UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+    void OnDisable()
+    {
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        // 슬로모션 도중 꺼지면(씬 전환 등) 코루틴이 멈춰 느린 값이 남는다 — 여기서 되돌린다.
+        if (_slowmoDepth > 0)
+        {
+            _slowmoDepth = 0;
+            Time.timeScale = _slowmoOrig;
+        }
+    }
 
     /// <summary>
     /// 씬을 통째로 바꾸면 추적으로 돌아간다. 고정·스크롤 앵커는 DontDestroyOnLoad 라 씬을 넘어 남는데,
@@ -442,12 +451,21 @@ public class CameraDirector : MonoBehaviour
         if (Instance != null) Instance.StartCoroutine(Instance.DoSlowmo(timeScale, duration));
     }
 
+    // 슬로모션이 겹치면 첫 슬로모션이 시작되기 전 값으로, 마지막 것이 끝날 때 한 번만 되돌린다.
+    // 예전엔 각자 시작 순간의 값을 되돌려서, 겹치면 느린 값이 그대로 남았다.
+    int   _slowmoDepth;
+    float _slowmoOrig = 1f;
+
     IEnumerator DoSlowmo(float timeScale, float duration)
     {
-        float orig = Time.timeScale;
+        if (_slowmoDepth++ == 0) _slowmoOrig = Time.timeScale;
         Time.timeScale = Mathf.Clamp(timeScale, 0.01f, 1f);
         yield return new WaitForSecondsRealtime(duration);
-        Time.timeScale = orig;
+        if (--_slowmoDepth <= 0)
+        {
+            _slowmoDepth = 0;
+            Time.timeScale = _slowmoOrig;
+        }
     }
 
     // <<cam_fade_down 지속시간>> — 카메라가 아니라 화면 페이드다. 구역 카메라의 TransitionFade 가 쓴다.

@@ -112,7 +112,7 @@ public class GaugeSliderUI : MonoBehaviour
         GaugeManager.Instance.OnGaugeChanged      += OnGaugeChanged;
         GaugeManager.Instance.OnVisibilityChanged += OnVisibilityChanged;
 
-        ApplyGauge(GaugeManager.Instance.fantasyRealityGauge);
+        ApplyGauge(GaugeManager.Instance.fantasyRealityGauge, snap: true);
         SetAlpha(GaugeManager.Instance.isGaugeVisible ? 1f : 0f);
 
         if (CorruptionManager.Instance != null)
@@ -151,7 +151,7 @@ public class GaugeSliderUI : MonoBehaviour
     {
         SetAlpha(visible ? 1f : 0f);
         if (visible)
-            ApplyGauge(GaugeManager.Instance.fantasyRealityGauge);
+            ApplyGauge(GaugeManager.Instance.fantasyRealityGauge, snap: true);
     }
 
     void SetAlpha(float alpha)
@@ -165,14 +165,38 @@ public class GaugeSliderUI : MonoBehaviour
     // ─────────────────────────────────────────────
     //  게이지 적용 (_GaugeValue: 0=환상, 1=현실)
     // ─────────────────────────────────────────────
-    void ApplyGauge(float gauge)
+    //  값이 바뀌면 막대는 짧게(약 0.25초) 따라간다 — 예전엔 선택지 · 트리거의 +5 · −10 이 한 프레임에 툭 바뀌어 놓치기 쉬웠다.
+    //  화면 필터(RealityGaugeDriver · CutGauge)는 그대로다. 이 막대 표시만 따라간다. 시간 정지(메뉴 · 턴제) 중에도 움직인다.
+    const float FollowSharpness = 12f;   // 클수록 빨리 따라간다(1/초)
+    float _targetVal;
+    float _shownVal;
+    bool  _hasShown;
+
+    void ApplyGauge(float gauge, bool snap = false)
     {
-        float newVal = gauge / 100f;
+        _targetVal = gauge / 100f;
+        if (snap || !_hasShown)
+        {
+            _shownVal = _targetVal;
+            _hasShown = true;
+            PushGaugeValue(_shownVal);
+        }
+    }
 
+    void Update()
+    {
+        if (!_hasShown || Mathf.Approximately(_shownVal, _targetVal)) return;
+        float k = 1f - Mathf.Exp(-FollowSharpness * Time.unscaledDeltaTime);
+        _shownVal = Mathf.Lerp(_shownVal, _targetVal, k);
+        if (Mathf.Abs(_shownVal - _targetVal) < 0.001f) _shownVal = _targetVal;
+        PushGaugeValue(_shownVal);
+    }
+
+    void PushGaugeValue(float v)
+    {
         if (_eclipseMat == null) return;
-
-        _eclipseMat.SetFloat(PropGaugeValue, newVal);
-        _glowMat?.SetFloat(PropGaugeValue, newVal);
+        _eclipseMat.SetFloat(PropGaugeValue, v);
+        _glowMat?.SetFloat(PropGaugeValue, v);
     }
 
     // ─────────────────────────────────────────────

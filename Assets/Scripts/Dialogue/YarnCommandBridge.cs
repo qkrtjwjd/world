@@ -116,6 +116,9 @@ public class YarnCommandBridge : MonoBehaviour
             dialogueRunner.DialoguePresenters =
                 System.Linq.Enumerable.Append(dialogueRunner.DialoguePresenters, logRecorder);
 
+        // 「다음」 표시(▼) — 줄이 다 보이고 넘김을 기다리는 동안 본문 오른쪽 아래에서 깜빡인다.
+        DialogueNextIndicator.Attach(lineBodyText);
+
         SettingsManager.OnDialogueLanguageChanged += ApplyDialogueLanguage;
         if (SettingsManager.Instance != null)
             ApplyDialogueLanguage(SettingsManager.Instance.dialogueLanguage);
@@ -224,6 +227,9 @@ public class YarnCommandBridge : MonoBehaviour
     }
 
     // ── 대사 진행 입력 ────────────────────────────────────────────────────
+    const float HurryDebounceSeconds = 0.12f;
+    float _hurriedAt = -1f;
+
     private void Update()
     {
         KeepOptionSelection();
@@ -250,10 +256,20 @@ public class YarnCommandBridge : MonoBehaviour
         if (Input.GetMouseButtonDown(0) && TrySelectOptionAt(Input.mousePosition))
             return;
 
+        // 글자가 찍히는 중이면 첫 누름은 「다 보이기」만, 다 보인 뒤 누름이 「다음 줄」이다.
+        //   예전엔 두 요청을 한꺼번에 보냈는데, Yarn 3 의 RequestNextLine 은 줄을 통째로 취소해
+        //   다 읽지 못한 문장이 그대로 넘어갔다. 다 보이기 직후 0.12초 안의 누름은 연타로 보고 무시한다.
         if (KeyInput.GetKeyDown(key) || Input.GetMouseButtonDown(0))
         {
-            dialogueRunner.RequestHurryUpLine();
-            dialogueRunner.RequestNextLine();
+            if (DialogueBlipHandler.IsTyping)
+            {
+                dialogueRunner.RequestHurryUpLine();
+                _hurriedAt = Time.unscaledTime;
+            }
+            else if (Time.unscaledTime - _hurriedAt >= HurryDebounceSeconds)
+            {
+                dialogueRunner.RequestNextLine();
+            }
         }
     }
 

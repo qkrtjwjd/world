@@ -34,10 +34,20 @@ public class BattleGlitchTransition : MonoBehaviour
         return StartCoroutine(GlitchAndSwitch(panels, dialogueText));
     }
 
+    // 전환 도중 이 오브젝트가 꺼지거나 지워지면 0.3 배속이 남았다 — 꺼질 때 되돌린다.
+    bool _slowed;
+    void OnDisable()
+    {
+        if (!_slowed) return;
+        _slowed = false;
+        Time.timeScale = 1f;
+    }
+
     IEnumerator GlitchAndSwitch(GameObject[] panels, TMP_Text dialogueText)
     {
         PlayerInputLock.Instance?.Lock();
         Time.timeScale = 0.3f;
+        _slowed = true;
         var vfx = TransitionVFXController.Instance;
 
         if (vfx != null && vfx.HasDaggerImage)
@@ -81,6 +91,7 @@ public class BattleGlitchTransition : MonoBehaviour
 
         // ── Phase 2: 전환 완료 ────────────────────────────────────────
         Time.timeScale = 1f;
+        _slowed = false;
 
         var pil = PlayerInputLock.Instance;
         if (pil != null && pil.IsLocked) pil.Unlock();

@@ -198,6 +198,8 @@ public class MainMenuUI : MonoBehaviour
 
         if (Input.GetKeyDown(KeyCode.RightArrow)) SwitchTab(Next(_current, +1));
         else if (Input.GetKeyDown(KeyCode.LeftArrow)) SwitchTab(Next(_current, -1));
+        else if (_current != Tab.Settings && _tabPanels[(int)_current] != null)
+            MenuFocus.RestoreOnNavigate(_tabPanels[(int)_current].transform);
     }
 
     static Tab Next(Tab t, int dir)
@@ -252,7 +254,7 @@ public class MainMenuUI : MonoBehaviour
     {
         if (_quitInfoText == null) return;
 
-        string where = SceneManager.GetActiveScene().name;
+        string where = SceneNames.DisplayName(SceneManager.GetActiveScene().name);
         float  secs  = SaveManager.Instance != null ? SaveManager.Instance.currentPlayTime : 0f;
         _quitInfoText.text = $"장소: {where}\n플레이: {FormatPlayTime(secs)}";
     }

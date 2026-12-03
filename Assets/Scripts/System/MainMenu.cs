@@ -41,7 +41,7 @@ public class MainMenu : MonoBehaviour
             int total = (int)data.playTime;
             string time = total >= 3600 ? $"{total / 3600}시간 {total % 3600 / 60}분" : $"{total / 60}분";
             label.fontSize = Mathf.Min(label.fontSize, 18f);   // 두 줄이 버튼 높이 43 안에 들어가야 한다
-            label.text = $"이어하기\n<size=60%>{data.sceneName} · {time}</size>";
+            label.text = $"이어하기\n<size=60%>{SceneNames.DisplayName(data.sceneName)} · {time}</size>";
         }
     }
 

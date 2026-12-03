@@ -306,6 +306,11 @@ public class TransitionManager : MonoBehaviour
     // ─────────────────────────────────────────────
     //  플레이어 이동 잠금
     // ─────────────────────────────────────────────
+    //  잠금은 PlayerInputLock 의 계수를 거친다. 예전엔 컨트롤러를 직접 잠그고 풀어서,
+    //  대사 · 컷씬이 잠가 둔 동안 페이드가 끝나면 조작이 풀렸다(반대로 대사가 페이드 중에 끝나면 검은 화면에서 풀렸다).
+    //  페이드 하나가 잠금 하나만 쥔다(_holdsLock) — 씬 전환은 옛 씬에서 잡은 것을 새 씬 페이드 인 끝에 놓는다.
+    bool _holdsLock;
+
     void LockPlayer()
     {
         if (!_ctrl)
@@ -313,15 +318,20 @@ public class TransitionManager : MonoBehaviour
             _ctrl = FindAnyObjectByType<ClearSky.SimplePlayerController>();
             if (_ctrl != null) _playerRb = _ctrl.GetComponent<Rigidbody2D>();
         }
-        if (!_ctrl) return;
-        _ctrl.Lock();
+        if (!_holdsLock)
+        {
+            _holdsLock = true;
+            PlayerInputLock.Instance.Lock();
+        }
+        // 씬이 바뀌면 잠금 계수는 그대로인데 컨트롤러는 새것이다 — 새 컨트롤러도 직접 잠가 둔다(풀 때는 계수가 0 이 될 때 PlayerInputLock 이 푼다).
+        if (_ctrl) _ctrl.Lock();
         if (_playerRb != null) _playerRb.linearVelocity = Vector2.zero;
     }
 
     void UnlockPlayer()
     {
-        if (!_ctrl)
-            _ctrl = FindAnyObjectByType<ClearSky.SimplePlayerController>();
-        if (_ctrl != null) _ctrl.Unlock();
+        if (!_holdsLock) return;
+        _holdsLock = false;
+        PlayerInputLock.Instance.Unlock();
     }
 }

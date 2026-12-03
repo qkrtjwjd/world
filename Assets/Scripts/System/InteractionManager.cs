@@ -105,6 +105,17 @@ public class InteractionManager : MonoBehaviour
         KeyCode interactKey = SettingsManager.Instance?.keyInteract ?? KeyCode.E;
         if (KeyInput.GetKeyDown(interactKey))
         {
+            // 대화 · 조작 잠금 중에는 받지 않는다(조사 쪽 InspectableObjectManager 와 같은 기준).
+            //   예전엔 대사 중 E 연타가 문 손잡이 소리 같은 진행 트리거를 다시 일으켰다.
+            if (YarnDialogue.IsRunning) return;
+            if (PlayerInputLock.Instance != null && PlayerInputLock.Instance.IsLocked) return;
+
+            // 누른 프레임에 대상을 바로 다시 고른다 — 0.1초 주기 갱신을 기다리면 범위에 막 들어온 첫 누름이 빈 대상에 걸렸다.
+            RefreshClosest();
+            InspectableObjectManager.InstanceIfExists?.RefreshNow();
+            // 표시 없는 진행 트리거보다 조사 물건이 더 가까우면 이번 누름은 조사 쪽이 받는다.
+            if (InspectableObjectManager.InspectWinsOverTrigger()) return;
+
             if (_cooldown <= 0f && _active != null)
             {
                 _active.Interact();
@@ -187,7 +198,7 @@ public class InteractionManager : MonoBehaviour
         else
         {
             HintManager.ShowHint("interact_key",
-                $"[{SettingsManager.Instance?.keyInteract ?? KeyCode.E}] 키로 상호작용할 수 있습니다.");
+                $"[{SettingsPanelUI.KeyLabel(SettingsManager.Instance?.keyInteract ?? KeyCode.E)}] 키로 상호작용할 수 있습니다.");
             _ui.Show(_active.message);
             _active.hasShownText = true;
         }
@@ -199,6 +210,10 @@ public class InteractionManager : MonoBehaviour
     public void SetCooldown(float time) => _cooldown = time;
     public bool IsCoolingDown           => _cooldown > 0f;
     public bool HasActiveTarget         => _active != null;
+    /// <summary>지금 대상 트리거(없으면 null).</summary>
+    public InteractionTrigger ActiveTarget => _active;
+    /// <summary>대상을 지금 다시 고른다(키를 누른 프레임에 쓴다).</summary>
+    public void RefreshNow() { if (_playerTransform != null) RefreshClosest(); }
 
     void TryFindPlayer()
     {

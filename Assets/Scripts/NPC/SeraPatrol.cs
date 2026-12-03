@@ -204,6 +204,7 @@ public class SeraPatrol : MonoBehaviour
     void OnEnable()
     {
         if (Vision != null) Vision.OnTurnedToSound += HandleTurnedToSound;
+        if (Vision != null) Vision.OnLookBackEnded += HandleTurnedToSound;
     }
 
     void Start()
@@ -424,9 +425,17 @@ public class SeraPatrol : MonoBehaviour
         Vision?.SetState(SeraVisionState.Moving);
         Vision?.SetFacing(path.Direction);
         PixelSnap.Begin(transform);
+        bool wasPaused = false;
         while (!path.Done)
         {
-            if (Paused) { SetAnimatorSpeed(0f); yield return null; continue; }   // 우편함 21 — 1회차 발각 대사 동안 그 자리에 선다
+            if (Paused) { wasPaused = true; SetAnimatorSpeed(0f); yield return null; continue; }   // 우편함 21 — 1회차 발각 대사 동안 그 자리에 선다
+            if (wasPaused)
+            {
+                // 멈춤이 풀리면 걷는 쪽을 다시 본다 — 예전엔 멈춘 동안 돌린 방향(루 쪽 · 루 반대쪽)을 다음 모퉁이까지 보며 걸었다.
+                wasPaused = false;
+                SetFacing(path.Direction);
+                Vision?.SetFacing(path.Direction);
+            }
             if (BlockedByDialogueRoom(path.Direction, v * Time.deltaTime)) { SetAnimatorSpeed(0f); yield return null; continue; }   // 우편함 35
             if (_dialogueWaitLogged) { _dialogueWaitLogged = false; Dbg.Log($"[마을순찰] 대화 끝 — 세라 다시 걷기 {(Vector2)transform.position} · 기다림 {Time.time - _dialogueWaitStart:0.00}초 · t={Time.time:0.00}"); }
             SetAnimatorSpeed(1f);
@@ -580,6 +589,7 @@ public class SeraPatrol : MonoBehaviour
     {
         PixelSnap.EndAll(transform);
         if (_vision != null) _vision.OnTurnedToSound -= HandleTurnedToSound;
+        if (_vision != null) _vision.OnLookBackEnded -= HandleTurnedToSound;
         if (_routine != null) { StopCoroutine(_routine); _routine = null; }
     }
 }

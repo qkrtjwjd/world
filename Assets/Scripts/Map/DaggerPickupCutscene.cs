@@ -112,7 +112,7 @@ public class DaggerPickupCutscene : MonoBehaviour
         // 우편함 41 — D E-81: 판 · 아이콘 · 머리말 없이 문장과 F키 표시만 작게 한 번 · F 또는 4.0초 뒤 지움 · 강제 없음.
         KeyCode daggerKey = SettingsManager.Instance?.keyDagger ?? KeyCode.F;
         HintManager.ShowPlainHint("dagger_filter",
-            $"단검을 뽑으면 현실이 보입니다. [{daggerKey}]",
+            $"단검을 뽑으면 현실이 보입니다. [{SettingsPanelUI.KeyLabel(daggerKey)}]",
             MoveValues.Get("단검안내_유지_초", 4f), MoveValues.Get("단검안내_글자크기", 12f), daggerKey);
 
         RoomMaskController.EndEvent();

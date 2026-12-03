@@ -134,6 +134,7 @@ public class RealityCombatController : MonoBehaviour
         float atkMul    = BuffManager.Instance != null ? BuffManager.Instance.AttackMultiplier : 1f;
         int   critBonus = BuffManager.Instance != null ? Mathf.RoundToInt(BuffManager.Instance.CritBonus) : 0;
 
+        bool missed = false;   // 빗나감 — 적을 밀지 않는다(예전엔 빗나가도 밀려서 맞은 것처럼 보였다)
         if (eh != null)
         {
             DamageResult result = DamageCalculator.CalculateRaw(
@@ -143,6 +144,7 @@ public class RealityCombatController : MonoBehaviour
                 attackMultiplier: atkMul, critBonus: critBonus);
 
             bool wasAlive = eh.currentHealth > 0f;
+            missed = result.isMiss;
             if (!result.isMiss)
                 eh.TakeRealityDamage(result.amount);
 
@@ -174,7 +176,7 @@ public class RealityCombatController : MonoBehaviour
         // ── 넉백 ──
         EnemyAI ai = hit.collider.GetComponentInParent<EnemyAI>();
         if (ai == null) ai = hit.collider.GetComponent<EnemyAI>();
-        if (ai != null)
+        if (ai != null && !missed)
             ai.ApplyKnockback(attackDir);
 
         // ── 스탯 영향 ──

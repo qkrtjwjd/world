@@ -60,7 +60,13 @@ namespace ClearSky
         public void Lock()
         {
             _lockedByCode = true;
+            _moveInput = Vector2.zero;
             if (rb != null) rb.linearVelocity = Vector2.zero;
+            // 걷던 중에 잠기면 걷기 그림이 제자리에서 계속 돌았다(대사 · 페이드 동안). 잠그는 순간 한 번만 끈다 —
+            // 잠근 뒤 컷씬이 직접 걷기를 켜는 것(LuPose 등)은 막지 않는다.
+            if (anim == null) anim = GetComponent<Animator>();
+            if (anim != null && anim.isActiveAndEnabled) anim.SetBool("isRun", false);
+            SetRunBoost(false);   // 달리기 배속을 컷씬에 남기지 않는다
         }
 
         /// <summary>코드에서 걸었던 이동 잠금을 해제합니다.</summary>
@@ -85,6 +91,8 @@ namespace ClearSky
             {
                 _moveInput = Vector2.zero;
                 SetDiagonal(false);
+                anim.SetBool("isRun", false);
+                SetRunBoost(false);
                 return;
             }
 
@@ -151,8 +159,13 @@ namespace ClearSky
                 transform.localScale = s;
             }
 
+            // 입력이 없으면 애니메이터의 방향을 따른다 — 컷씬 · 소파(LuPose.Face 등)가 돌려놓은 방향이
+            // 조작이 돌아온 첫 프레임에 예전 방향으로 되돌아가던 것을 막는다.
+            if (_moveInput == Vector2.zero) _dir = anim.GetInteger("dir");
             anim.SetInteger("dir", _dir);
             anim.SetBool("isRun", _moveInput != Vector2.zero);
+            // 달릴 때는 걷기 그림도 그만큼 빨리 — 예전엔 1.8배로 미끄러지며 걷는 빠르기 그대로였다.
+            SetRunBoost(_moveInput != Vector2.zero && _isRunning);
         }
 
         // 속도 적용은 물리 엔진과 동기화된 FixedUpdate에서 처리
@@ -164,11 +177,72 @@ namespace ClearSky
                 _alignPending = false;
                 rb.position = PixelSnap.Snap(rb.position);
             }
+            // 맞아서 밀리는 중 — 입력 속도로 덮어쓰지 않고 밀린 속도를 줄여 간다.
+            if (Time.time < _knockbackUntil)
+            {
+                rb.linearVelocity *= KnockbackDamping;
+                return;
+            }
             float currentSpeed = walkSpeed * (_isRunning ? runMultiplier : 1f);
             // 이동속도 버프 (SpeedUp/SpeedDown) 반영
             if (BuffManager.Instance != null)
                 currentSpeed *= Mathf.Max(0f, BuffManager.Instance.SpeedMultiplier);
             rb.linearVelocity = _moveInput * currentSpeed;
+        }
+
+        // 달리기 배속 — 켜질 때 곱하고 꺼질 때 나눈다. 다른 연출이 정한 재생 속도(S#04H 떨리는 다리 · 화면 정지)를 덮어쓰지 않으려고
+        // 절대값을 넣지 않는다. 멈춰 있는(0) 애니메이터는 건드리지 않는다.
+        bool _runBoost;
+        void SetRunBoost(bool on)
+        {
+            if (on == _runBoost || anim == null || runMultiplier <= 0f) return;
+            if (on && anim.speed == 0f) return;
+            _runBoost = on;
+            anim.speed = on ? anim.speed * runMultiplier : anim.speed / runMultiplier;
+        }
+
+        // ── 맞음 반응 — 필드 전투(EnemyAI)가 부른다 ──
+        const float KnockbackSeconds = 0.15f;
+        const float KnockbackDamping = 0.8f;     // 물리 주기마다 곱한다(0.15초 ≈ 7주기 → 처음 속도의 약 20%)
+        const float HurtBlinkSeconds = 0.3f;
+        const float HurtBlinkInterval = 0.05f;
+        float _knockbackUntil;
+        Coroutine _hurtBlink;
+        readonly System.Collections.Generic.List<SpriteRenderer> _blinking = new System.Collections.Generic.List<SpriteRenderer>();
+
+        /// <summary>맞아서 밀린다 — 0.15초 동안 입력 대신 이 속도로 밀리고 줄어든다. 그리는 그림은 0.3초 깜빡인다.</summary>
+        public void Knockback(Vector2 velocity)
+        {
+            if (rb == null) rb = GetComponent<Rigidbody2D>();
+            _knockbackUntil = Time.time + KnockbackSeconds;
+            rb.linearVelocity = velocity;
+            if (_hurtBlink != null) { StopCoroutine(_hurtBlink); EndBlink(); }
+            if (isActiveAndEnabled) _hurtBlink = StartCoroutine(HurtBlink());
+        }
+
+        System.Collections.IEnumerator HurtBlink()
+        {
+            // 지금 켜져 있는 그림만 깜빡인다 — 원래 꺼 둔 자식 그림을 끝에 켜 버리지 않게.
+            _blinking.Clear();
+            foreach (var sr in GetComponentsInChildren<SpriteRenderer>())
+                if (sr.enabled) _blinking.Add(sr);
+            float t = 0f;
+            bool hidden = false;
+            while (t < HurtBlinkSeconds)
+            {
+                hidden = !hidden;
+                foreach (var sr in _blinking) if (sr != null) sr.enabled = !hidden;
+                yield return new WaitForSeconds(HurtBlinkInterval);
+                t += HurtBlinkInterval;
+            }
+            EndBlink();
+            _hurtBlink = null;
+        }
+
+        void EndBlink()
+        {
+            foreach (var sr in _blinking) if (sr != null) sr.enabled = true;
+            _blinking.Clear();
         }
 
         /// <summary>대각선으로 걷는 동안만 그리는 위치를 1px 에 맞춘다(우편함 23 · PixelSnap). 가로 · 세로 한 축 걸음은 전과 같다.</summary>
@@ -182,6 +256,12 @@ namespace ClearSky
 
         private void OnDisable()
         {
+            if (_hurtBlink != null)
+            {
+                StopCoroutine(_hurtBlink);
+                _hurtBlink = null;
+                EndBlink();
+            }
             if (_diagonal) { _diagonal = false; PixelSnap.End(transform); }
         }
 
