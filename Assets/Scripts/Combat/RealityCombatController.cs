@@ -169,9 +169,14 @@ public class RealityCombatController : MonoBehaviour
                     weakPointMultiplier: weakPointMul,
                     attackMultiplier: atkMul, critBonus: critBonus);
 
+                missed = result.isMiss;
                 unit.TakeDamage(result);
             }
         }
+
+        // ── 타격 멈춤 (F-3-1 · E-79) — 적중한 프레임에만. 빗나가면 멈추지 않는다 ──
+        if (!missed && (eh != null || hit.collider.GetComponentInParent<Unit>() != null))
+            HitStop.Trigger();
 
         // ── 넉백 ──
         EnemyAI ai = hit.collider.GetComponentInParent<EnemyAI>();
