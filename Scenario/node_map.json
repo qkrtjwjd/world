@@ -300,7 +300,7 @@
       "scene": "S#10", "expected": 1, "file": "House_Attic",
       "by_speaker": { "루": 1 },
       "nodes": [
-        { "node": "House_Coat_Key", "count": 1, "anchor": "…아빠. …밖에서 안 들어올 바라." }
+        { "node": "House_Coat_Key", "count": 1, "anchor": "...아빠 밖에서 아직까지 안들어왔으면서..." }
       ]
     },
     {
@@ -314,7 +314,7 @@
       "scene": "S#12", "expected": 1, "file": "House_Attic",
       "by_speaker": { "루": 1 },
       "nodes": [
-        { "node": "House_Dagger_Flash", "count": 1, "anchor": "…방금 뭐였지." }
+        { "node": "House_Dagger_Flash", "count": 1, "anchor": "...방금 뭐였지?" }
       ]
     },
     {
