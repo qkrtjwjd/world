@@ -162,7 +162,7 @@ title: House_Unheard_Close
 // [지문 제거] 부엉이는 그걸 보고 어디론가 날아간다.
 
 <<hideSprite "both">>
-<<show_objective "[튜토리얼 완료]" "날이 밝으면 집 안을 살펴보세요.">>
+// D 76 · E-81: 목표 없음(12-05 사용자 결정)
 ===
 
 title: House_Kitchen_ThreePlates
@@ -489,7 +489,7 @@ title: House_Yard_Sugar
 <<stop_bgm 1.0>>
 // [SFX] 설거지 물소리 — 루프  ← AudioManager 등록 필요
 // <<play_sfx "???">>
-<<show_objective "" "창밖을 보세요">>
+// D 76 · E-81: 목표 없음(12-05 사용자 결정)
 
 // [지문 제거] 다 먹고 세라는 설거지를 시작한다.
 
