@@ -328,7 +328,7 @@ public class SolTradeUI : MonoBehaviour
             if (txt != null)
             {
                 txt.text = reveal ? want.displayName : hiddenNameLabel;
-                FitNameInCell(txt);
+                FitSlotName(txt);
             }
 
             // 마을에서도 선택은 정상 동작한다. interactable=false 로 회색 처리하지 않는다.
@@ -621,6 +621,67 @@ public class SolTradeUI : MonoBehaviour
         txt.enableAutoSizing  = true;
     }
     const float NameMinFontSize = 5f;   // 6 이면 「마른 씨앗 (색이 남은 것)」 두 줄이 14.3 로 칸(12)을 넘었다(12-05 실측)
+
+    /// <summary>
+    /// 우편함 61-2 — 품목 칸 이름. 원래 크기로 한 줄에 들어가면 예전대로(<see cref="FitNameInCell"/>).
+    /// 안 들어가면 「(」 앞(없으면 가운데에 가까운 띄어쓰기)에서 두 줄로 나누고, 이름 상자를 아이콘 바로 아래까지만 키워
+    /// 두 줄 이름은 모두 같은 고정 크기(<see cref="TwoLineFontSize"/>)로 쓴다. 칸(슬롯) 크기 · 아이콘 자리는 그대로다.
+    /// </summary>
+    static void FitSlotName(TMP_Text txt)
+    {
+        string s = txt.text;
+        float max = txt.enableAutoSizing ? txt.fontSizeMax : txt.fontSize;
+        var rt = txt.rectTransform;
+        txt.enableAutoSizing = false;
+        txt.fontSize = max;
+        if (string.IsNullOrEmpty(s) || txt.GetPreferredValues(s, Mathf.Infinity, Mathf.Infinity).x <= rt.rect.width)
+        {
+            FitNameInCell(txt);
+            return;
+        }
+
+        int cut = s.LastIndexOf(" (", System.StringComparison.Ordinal);
+        if (cut <= 0)
+        {
+            int best = -1;
+            for (int i = 1; i < s.Length - 1; i++)
+                if (s[i] == ' ' && (best < 0 || Mathf.Abs(i - s.Length / 2) < Mathf.Abs(best - s.Length / 2))) best = i;
+            cut = best;
+        }
+        if (cut <= 0) { FitNameInCell(txt); return; }
+
+        // 이름 상자 위쪽을 아이콘 아래 끝까지 올린다(같은 부모 · 아래 고정 상자 기준).
+        var parent = rt.parent as RectTransform;
+        RectTransform icon = null;
+        if (parent != null)
+            foreach (var img in parent.GetComponentsInChildren<Image>(true))
+                if (img.transform != parent && img.transform.parent == parent) { icon = img.rectTransform; break; }
+        if (icon != null)
+        {
+            float iconBottom  = icon.localPosition.y + icon.rect.yMin;
+            float labelBottom = rt.localPosition.y + rt.rect.yMin;
+            float h = iconBottom - labelBottom;
+            if (h > rt.rect.height)
+                rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, h);
+        }
+
+        txt.text             = s.Substring(0, cut).TrimEnd() + "\n" + s.Substring(cut).TrimStart();
+        txt.textWrappingMode = TextWrappingModes.NoWrap;
+        txt.overflowMode     = TextOverflowModes.Overflow;
+        txt.lineSpacing      = TwoLineSpacing;
+        float size = Mathf.Min(max, TwoLineFontSize);
+        Vector2 pref = txt.GetPreferredValues(txt.text, Mathf.Infinity, Mathf.Infinity);
+        while (size > NameMinFontSize)
+        {
+            txt.fontSize = size;
+            pref = txt.GetPreferredValues(txt.text, Mathf.Infinity, Mathf.Infinity);
+            if (pref.x <= rt.rect.width && pref.y <= rt.rect.height) break;
+            size -= 0.25f;
+        }
+        txt.fontSize = Mathf.Max(size, NameMinFontSize);
+    }
+    const float TwoLineFontSize = 8f;    // 두 줄 이름 글자 크기(640×360 기준 · 1280×720 에서 16)
+    const float TwoLineSpacing  = -10f;  // 두 줄 사이를 조금 좁힌다(TMP em/100)
 
     /// <summary>
     /// 슬롯 프리팹의 아이콘 Image 에 스프라이트를 넣는다.
