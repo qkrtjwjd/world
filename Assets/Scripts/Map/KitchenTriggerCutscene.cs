@@ -313,6 +313,9 @@ public class KitchenTriggerCutscene : MonoBehaviour
     public const string M_S4A_LuVia   = "동선_S04A_루_거실통로"; // 벽 틈 아래 · 소파와 장식장 사이 줄
     static readonly Vector2 S4A_LuStartDefault = new Vector2(4.60f, 3.40f);
     static readonly Vector2 S4A_LuViaDefault   = new Vector2(4.60f, 1.55f);
+    // 우편함 61-3: 소파 위끝(1.15)과 싱크대 · 냉장고 아래끝(1.78) 사이 줄 × 식탁 자리 x. 거실통로에서 세로 먼저 내려와 이 줄로 가로 → 식탁 자리로 곧게 세로.
+    public const string M_S4A_LuTableAbove = "동선_S04A_루_식탁위";
+    static readonly Vector2 S4A_LuTableAboveDefault = new Vector2(-5.17f, 1.25f);
     bool _s4aLuWaiting;
     bool _s4aLuWalking;
     readonly System.Collections.Generic.List<SpriteRenderer> _s4aHidden = new System.Collections.Generic.List<SpriteRenderer>();
@@ -350,7 +353,7 @@ public class KitchenTriggerCutscene : MonoBehaviour
         lu.position = v;
     }
 
-    /// <summary>시작 → 벽 틈 아래(세로) → 거실 통로 줄을 따라 식탁 x(가로) → 식탁 자리(세로). 속도 S04A_루_걸음_속도.</summary>
+    /// <summary>시작 → 벽 틈 아래(세로) → 거실 통로 → 식탁위 줄까지 세로 · 식탁 x 까지 가로(우편함 61-3) → 식탁 자리(세로). 속도 S04A_루_걸음_속도.</summary>
     IEnumerator LuComeToTable()
     {
         Dbg.Log($"[KitchenTriggerCutscene] S#04A 루 걸어 나옴 시작(대기 {_s4aLuWaiting})");
@@ -361,7 +364,8 @@ public class KitchenTriggerCutscene : MonoBehaviour
         Vector2 seat = playerDiningSpawn.position;
         var path = new AxisPath(lu.position)
             .AddAuto(MoveMarker.Pos(M_S4A_LuVia, S4A_LuViaDefault), true, lu, "S#04A 루")
-            .AddAuto(seat, false, lu, "S#04A 루")
+            .AddAuto(MoveMarker.Pos(M_S4A_LuTableAbove, S4A_LuTableAboveDefault), MoveMarker.Find(M_S4A_LuTableAbove) == null || MoveMarker.VerticalFirst(M_S4A_LuTableAbove), lu, "S#04A 루")
+            .Add(seat, true)   // 식탁 자리는 「부엌 의자」 콜라이더 안이라 검사하면 늘 막힌다 — 식탁위 표식에서 곧게 세로(우편함 61-3)
             .Begin();
         float speed = MoveValues.Get("S04A_루_걸음_속도", 2.25f);
         UpdateS4ALuVisible(lu);
