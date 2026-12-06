@@ -214,12 +214,10 @@ public class BattleTutorialDirector : MonoBehaviour
     {
         bool spared = outcome == BattleOutcome.Spared;
 
-        // 보상은 턴제·액션 공통이다 (F-2-6). 차이는 성립 난이도뿐이며 보상에 차등을 두지 않는다.
-        //   숲 전투는 적이 1마리다 — 그 1마리의 결과를 한 번 지급한다.
-        ApplyEnemyResult(spared);
-        // 심리 게이지 +5 는 환상 불살(턴제)에만 붙인다. 액션 불살에는 붙이지 않는다(F-2-6 · C-3-3 #6).
-        //   2026-09-28: 전에는 액션 불살(S#19E)에도 붙었다.
-        if (spared && _encounter == Encounter.Wolf1TurnBased) GaugeManager.Instance?.ChangeGauge(gaugeOnSpare);
+        // 보상(아이템 · 인형화 · 게이지)은 마무리 대화가 끝난 뒤에 준다 — D 933 「[TRIGGER] … / 대화 종료 → S#19」
+        //   (플레이 점검 12-05 명령 9 · 사용자 결정). 전에는 전투 승리 순간에 줘서 획득 알림이 대화보다 먼저 떴다.
+        //   S#17D · S#19D/E 도 같은 경로라 함께 대화 끝으로 옮겨졌다.
+        var encounter = _encounter;
 
         // 전투 UI 가 정리될 때까지 기다렸다가 마무리 대사를 재생한다.
         while (BattleSystem.Instance != null)
@@ -237,6 +235,13 @@ public class BattleTutorialDirector : MonoBehaviour
             : (spared ? YarnNodes.Forest_Wolf2_SpareEnd  : YarnNodes.Forest_Wolf2_KillEnd);
 
         yield return YarnDialogue.PlayAndWait(node, lockPlayer: true);
+
+        // 보상은 턴제·액션 공통이다 (F-2-6). 차이는 성립 난이도뿐이며 보상에 차등을 두지 않는다.
+        //   숲 전투는 적이 1마리다 — 그 1마리의 결과를 한 번 지급한다.
+        ApplyEnemyResult(spared);
+        // 심리 게이지 +5 는 환상 불살(턴제)에만 붙인다. 액션 불살에는 붙이지 않는다(F-2-6 · C-3-3 #6).
+        //   2026-09-28: 전에는 액션 불살(S#19E)에도 붙었다.
+        if (spared && encounter == Encounter.Wolf1TurnBased) GaugeManager.Instance?.ChangeGauge(gaugeOnSpare);
         _encounter = Encounter.None;
     }
 

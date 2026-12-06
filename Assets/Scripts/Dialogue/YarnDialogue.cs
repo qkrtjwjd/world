@@ -19,6 +19,15 @@ public static class YarnDialogue
 
     public static bool IsRunning => Runner != null && Runner.IsDialogueRunning;
 
+    /// <summary>
+    /// 이 값이 0 보다 크면 대사 넘김 입력(YarnCommandBridge)을 받지 않는다. 걷기처럼 기다려야 하는 Yarn 명령이 도는 동안 쓴다.
+    /// ⚠ 12-05 사본 실측: 명령이 도는 중에 넘김 키를 누르면 Yarn 3 이 명령을 기다리지 않고 다음 줄로 넘어갔다
+    ///   (S#04A <<lu_come_to_table>> 중 「잘 잤니?」가 먼저 뜸). 올린 곳에서 반드시 내린다.
+    /// </summary>
+    public static int AdvanceHold;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetAdvanceHold() => AdvanceHold = 0;
+
     // 씬 전환 후 캐시 무효화 (YarnCommandBridge.Awake에서 호출)
     public static void Register(DialogueRunner runner) => _runner = runner;
 

@@ -202,6 +202,9 @@ public class BattleSystem : MonoBehaviour
     /// <summary>[쓰다듬기] 누적 횟수. 전투 단위이며 SetupBattle 에서 0 으로 돌아간다.</summary>
     public int SootheCount { get; private set; }
 
+    // 플레이어 턴 번호(전투 단위 · 1부터). S#17 첫 턴 [방어] 커서 유도에 쓴다(D 855).
+    int _playerTurnNo;
+
     /// <summary>이번 전투가 불살(정화)로 끝났는가. 몰살과 보상이 다르다.</summary>
     public bool SparedByPurify { get; private set; }
 
@@ -446,6 +449,7 @@ public class BattleSystem : MonoBehaviour
         // 쓰다듬기 카운터는 전투 단위다 (F-2-6). 전투가 새로 시작할 때 초기화한다.
         SootheCount       = 0;
         SparedByPurify    = false;
+        _playerTurnNo     = 0;
         ApplyForestBattleRules();
 
         // 플레이어 — 1인칭: 스프라이트 없이 PlayerStats 데이터로 가상 유닛 생성
@@ -719,6 +723,7 @@ public class BattleSystem : MonoBehaviour
             {
                 cur.ResetState();
                 cur.TickCooldowns();
+                if (_currentUnitIndex == 0) _playerTurnNo++;
                 BattleEvents.RaiseTurnStarted(cur);
 
                 // 기절 상태 — 이번 턴 행동 불가
@@ -780,7 +785,25 @@ public class BattleSystem : MonoBehaviour
     void ShowActionMenu()
     {
         SetPanelsActive(false, true, false);
+
+        // D 855: 숲 튜토리얼(S#17) 조작 첫 턴은 [방어]로 유도한다 — 기본 커서만 옮기고 다른 버튼은 잠그지 않는다.
+        //   둘째 턴부터는 전처럼 첫 버튼([공격]).
+        if (allowSoothe && _playerTurnNo == 1)
+        {
+            var defend = FindButtonCalling(actionMenuPanel, nameof(OnDefendButton));
+            if (defend != null) { EventSystem.current?.SetSelectedGameObject(defend.gameObject); return; }
+        }
         SelectFirstButton(actionMenuPanel);
+    }
+
+    /// <summary>패널 안에서 onClick 이 <paramref name="method"/> 를 부르는 켜진 버튼.</summary>
+    static Button FindButtonCalling(GameObject panel, string method)
+    {
+        if (panel == null) return null;
+        foreach (var btn in panel.GetComponentsInChildren<Button>(false))
+            for (int i = 0; i < btn.onClick.GetPersistentEventCount(); i++)
+                if (btn.onClick.GetPersistentMethodName(i) == method) return btn;
+        return null;
     }
 
     void ShowItemMenu()

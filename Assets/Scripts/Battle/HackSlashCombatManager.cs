@@ -390,6 +390,15 @@ public class HackSlashCombatManager : MonoBehaviour
     void TeardownCombat(bool registerKill, bool destroyEnemy)
     {
         _isCombatActive = false;
+
+        // 일반 공격 처치 · 사망으로 끝나도 마무리 안내가 남지 않게 한다(우편 12-05 명령 1).
+        //   열렸던 경우에만 지운다 — finisherPromptText 가 없으면 resultText 를 같이 쓰기 때문.
+        if (_finisherOpen)
+        {
+            _finisherOpen = false;
+            ShowFinisherPrompt("");
+        }
+
         if (marshmallowButton != null)
             marshmallowButton.gameObject.SetActive(false);
 

@@ -237,6 +237,8 @@ public class YarnCommandBridge : MonoBehaviour
 
         // 로그/설정/거래 패널이 열려 있으면 패널 위 클릭·키 입력이 대사를 진행시키지 않게 차단
         if (DialogueLogUI.IsOpen || SettingsPanelUI.IsOpen || SolTradeUI.IsOpen) return;
+        // 기다려야 하는 명령(예: S#04A 루 걸어 나옴)이 도는 동안은 넘김을 받지 않는다(YarnDialogue.AdvanceHold).
+        if (YarnDialogue.AdvanceHold > 0) return;
 
         var key = SettingsManager.Instance != null
             ? SettingsManager.Instance.keyDialogueSkip

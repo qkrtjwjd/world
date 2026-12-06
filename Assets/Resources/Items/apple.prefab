@@ -10,8 +10,6 @@ GameObject:
   m_Component:
   - component: {fileID: 2244978819033664411}
   - component: {fileID: 7664561714789606099}
-  - component: {fileID: 4662237004308465540}
-  - component: {fileID: 1249375718958814491}
   - component: {fileID: 1430040731139584879}
   - component: {fileID: 5007001846810432799}
   m_Layer: 0
@@ -97,38 +95,6 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
---- !u!114 &4662237004308465540
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7871575413670361229}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6e5243eab863c714d9285a79a0d0aa07, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::InteractionTrigger
-  uiCanvas: {fileID: 7187650394269074013}
-  uiText: {fileID: 922297995063178091}
-  message: "\uC0AC\uACFC"
-  isOneTimeEvent: 0
-  onInteract:
-    m_PersistentCalls:
-      m_Calls: []
---- !u!114 &1249375718958814491
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7871575413670361229}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3dacf18901ced774dbf1f1617253bc0d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ItemPickup
-  itemData: {fileID: 11400000, guid: d5e106729006d084e8e8804347a0ac5f, type: 2}
 --- !u!61 &1430040731139584879
 BoxCollider2D:
   m_ObjectHideFlags: 0
@@ -339,27 +305,9 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 24dace23df0f1d9438ea83c7b9f0a47e, type: 3}
---- !u!114 &922297995063178091 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2572114001395659438, guid: 24dace23df0f1d9438ea83c7b9f0a47e,
-    type: 3}
-  m_PrefabInstance: {fileID: 3421984946488902085}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
 --- !u!224 &1506849644705608072 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 4293112321111060557, guid: 24dace23df0f1d9438ea83c7b9f0a47e,
-    type: 3}
-  m_PrefabInstance: {fileID: 3421984946488902085}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &7187650394269074013 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 5531261322813916056, guid: 24dace23df0f1d9438ea83c7b9f0a47e,
     type: 3}
   m_PrefabInstance: {fileID: 3421984946488902085}
   m_PrefabAsset: {fileID: 0}

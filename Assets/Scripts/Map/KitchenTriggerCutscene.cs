@@ -300,7 +300,90 @@ public class KitchenTriggerCutscene : MonoBehaviour
     {
         AudioManager.Instance?.PlayLoop(bgmMusicBoxName);
         StartBirdsongLoop();
+        // D 97~101: 「나와. 다 됐어.」 → 접시 → 루가 나온다 → 「잘 잤니?」(플레이 점검 12-05 명령 7 · 사용자 결정 「루 등장만」).
+        //   루는 가려진 복도(부엌 화면 밖)에서 시작해 노드 안 <<lu_come_to_table>> 에서 식탁까지 걸어 나온다.
+        PlaceLuForS4A();
         yield return YarnDialogue.PlayAndWait(yarnNode_S4A_ThreePlates, false);
+        // 대사를 건너뛰는 등으로 걷기 명령이 안 불렸으면 식탁 자리로 바로 옮긴다.
+        if (_s4aLuWaiting) { _s4aLuWaiting = false; ShowS4ALu(); TeleportToDiningTable(); }
+    }
+
+    // ── S#04A 루 등장(플레이 점검 12-05 명령 7) ──
+    public const string M_S4A_LuStart = "동선_S04A_루_출발";     // 복도 · 거실 벽 틈 위(부엌 화면 밖 · 가림 아래)
+    public const string M_S4A_LuVia   = "동선_S04A_루_거실통로"; // 벽 틈 아래 · 소파와 장식장 사이 줄
+    static readonly Vector2 S4A_LuStartDefault = new Vector2(4.60f, 3.40f);
+    static readonly Vector2 S4A_LuViaDefault   = new Vector2(4.60f, 1.55f);
+    bool _s4aLuWaiting;
+    bool _s4aLuWalking;
+    readonly System.Collections.Generic.List<SpriteRenderer> _s4aHidden = new System.Collections.Generic.List<SpriteRenderer>();
+
+    /// <summary>가려진 복도(벽 줄 위)에 있는 동안 루 그림을 끈다 — 가림 위로 머리가 떠 보였다(12-05 사본 화면).</summary>
+    void UpdateS4ALuVisible(Transform lu)
+    {
+        bool hide = lu.position.y > MoveValues.Get("S04A_루_보이기_y", 2.80f);
+        if (hide && _s4aHidden.Count == 0)
+            foreach (var r in lu.GetComponentsInChildren<SpriteRenderer>(false)) if (r.enabled) { r.enabled = false; _s4aHidden.Add(r); }
+        if (!hide) ShowS4ALu();
+    }
+
+    void ShowS4ALu()
+    {
+        foreach (var r in _s4aHidden) if (r != null) r.enabled = true;
+        _s4aHidden.Clear();
+    }
+
+    void PlaceLuForS4A()
+    {
+        var lu = LuPose.Lu;
+        if (lu == null || playerDiningSpawn == null) return;
+        SetLuPos(lu, MoveMarker.Pos(M_S4A_LuStart, S4A_LuStartDefault));
+        LuPose.Face(lu, Vector2.down);
+        UpdateS4ALuVisible(lu);
+        _s4aLuWaiting = true;
+    }
+
+    static void SetLuPos(Transform lu, Vector2 p)
+    {
+        var rb = lu.GetComponent<Rigidbody2D>();
+        var v = new Vector3(p.x, p.y, lu.position.z);
+        if (rb != null) { rb.position = p; rb.linearVelocity = Vector2.zero; }
+        lu.position = v;
+    }
+
+    /// <summary>시작 → 벽 틈 아래(세로) → 거실 통로 줄을 따라 식탁 x(가로) → 식탁 자리(세로). 속도 S04A_루_걸음_속도.</summary>
+    IEnumerator LuComeToTable()
+    {
+        Dbg.Log($"[KitchenTriggerCutscene] S#04A 루 걸어 나옴 시작(대기 {_s4aLuWaiting})");
+        if (!_s4aLuWaiting) yield break;
+        var lu = LuPose.Lu;
+        if (lu == null || playerDiningSpawn == null) { _s4aLuWaiting = false; yield break; }
+        _s4aLuWalking = true;
+        Vector2 seat = playerDiningSpawn.position;
+        var path = new AxisPath(lu.position)
+            .AddAuto(MoveMarker.Pos(M_S4A_LuVia, S4A_LuViaDefault), true, lu, "S#04A 루")
+            .AddAuto(seat, false, lu, "S#04A 루")
+            .Begin();
+        float speed = MoveValues.Get("S04A_루_걸음_속도", 2.25f);
+        UpdateS4ALuVisible(lu);
+        var anim = lu.GetComponent<Animator>();
+        LuPose.Face(lu, path.Direction);
+        if (anim != null) anim.SetBool("isRun", true);
+        PixelSnap.Begin(lu);
+        while (!path.Done)
+        {
+            SetLuPos(lu, path.Step(speed * Time.deltaTime));
+            UpdateS4ALuVisible(lu);
+            if (path.LegChanged) { LuPose.Face(lu, path.Direction); if (anim != null) anim.SetBool("isRun", true); }
+            if (path.Done) break;
+            yield return null;
+        }
+        PixelSnap.End(lu);
+        ShowS4ALu();   // 끝까지 위에 있었어도 다시 켠다
+        _s4aLuWaiting = false;
+        TeleportToDiningTable();            // 앉는 자리 처리(SeatIgnore)와 세라 자리를 원래대로 맞춘다
+        LuPose.Face(lu, Vector2.right);     // 식탁 쪽
+        _s4aLuWalking = false;
+        Dbg.Log("[KitchenTriggerCutscene] S#04A 루 식탁 도착");
     }
 
     /// <summary>S#04A 새소리 반복을 건다. 파일이 등록돼 있지 않으면 건너뛴다(임시 — 이름만 연결하면 된다).</summary>
@@ -429,9 +512,8 @@ public class KitchenTriggerCutscene : MonoBehaviour
         //   <<show_readable "kuru_note">> 가 전체화면 이미지를 띄우고 플레이어가 닫을 때까지 멈춘다.
         yield return YarnDialogue.PlayAndWait(yarnNode_S4D_Note, false);
 
-        // 못 본 척해야 한다. 그런데 손은 주머니 속에 챙긴다.
-        GiveItem(kuruNoteItem);
-        GiveItem(sugarCubeItem);
+        // 쪽지 · 각설탕 지급은 House_Note 노드의 <<give_item>> 이 쪽지를 닫은 직후에 한다(D 197 · 플레이 점검 12-05 명령 9).
+        //   kuruNoteItem · sugarCubeItem 필드는 직렬화 값 때문에 남긴다.
 
         // 「지금 가요」 — 문을 열고 식탁으로 간다. 짧은 암전 동안 식탁 자리로 옮긴다(D S#04D [CAM] 식탁 전경).
         //   2026-11-01: 전에는 옮기지 않아 루가 복도에 남은 채 S#04E~G 가 진행됐고, S#04F 거실 창문에 갈 수 없어
@@ -924,6 +1006,23 @@ public class KitchenTriggerCutscene : MonoBehaviour
     // static + Instance 패턴을 쓴다 (CameraDirector · YarnCommandBridge 와 같은 규약).
 
     // <<sera_walk "door|sink|window|table|lu">> — 도착할 때까지 대사를 멈춘다
+    // <<lu_come_to_table>> — S#04A 「나와. 다 됐어.」 · 접시 뒤. 루가 복도에서 식탁까지 걸어 나온다(D 99~100 · 명령 7).
+    [YarnCommand("lu_come_to_table")]
+    public static async Awaitable YarnLuComeToTable()
+    {
+        if (Instance == null) return;
+        // 걷기가 끝날 때까지 이 명령에서 대사를 멈춘다.
+        // 걷는 동안 넘김 키를 막는다 — 누르면 Yarn 이 이 명령을 기다리지 않고 「잘 잤니?」로 넘어간다(12-05 사본 실측).
+        YarnDialogue.AdvanceHold++;
+        try
+        {
+            Instance.StartCoroutine(Instance.LuComeToTable());   // 첫 yield 전에 _s4aLuWalking = true
+            while (Instance != null && Instance._s4aLuWalking) await Awaitable.NextFrameAsync();
+        }
+        finally { YarnDialogue.AdvanceHold--; }
+        Dbg.Log("[KitchenTriggerCutscene] S#04A lu_come_to_table 명령 끝");
+    }
+
     [YarnCommand("sera_walk")]
     public static IEnumerator YarnSeraWalk(string mark)
     {

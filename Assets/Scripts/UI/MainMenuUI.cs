@@ -69,6 +69,7 @@ public class MainMenuUI : MonoBehaviour
     Sprite    _backdropSprite;
 
     RectTransform _tabBarRect;
+    TMP_Text      _objectiveLine;   // 탭 바 아래 「현재 목표 · …」
 
     // 아이템 탭 왼쪽 기둥 — 전신도 + 장착 슬롯 (F-8-2 / E-38)
     GameObject    _leftColumn;
@@ -143,6 +144,7 @@ public class MainMenuUI : MonoBehaviour
         inst._backdrop.color = inst._backdropSprite != null ? Color.white : Color.black;
         inst._dim.color      = DimCol;
         inst._front.SetActive(true);
+        inst.RefreshObjectiveLine();
 
         // 탭 바의 화면 픽셀 위치를 재기 전에 스케일러·레이아웃을 확정시킨다
         Canvas.ForceUpdateCanvases();
@@ -672,6 +674,49 @@ public class MainMenuUI : MonoBehaviour
             nav.mode = Navigation.Mode.Vertical;
             _tabButtons[i].navigation = nav;
         }
+
+        // 띠 높이가 바뀌어도 탭 · 화살표는 위쪽 자리에 둔다(목표 줄이 생기면 띠가 아래로 늘어난다)
+        foreach (RectTransform c in barGo.transform)
+        {
+            var p = c.anchoredPosition;
+            c.anchorMin = c.anchorMax = new Vector2(0.5f, 1f);
+            c.anchoredPosition = new Vector2(p.x, -(h + 20f) / 2f);
+        }
+
+        // 현재 목표 한 줄(E-81-1 「일시정지 메뉴에서 다시 볼 수 있게」 · 사용자 결정 12-05 A안).
+        //   모든 탭에서 보이고, 목표가 없거나 마을 · 숲이면 숨긴다.
+        _objectiveLine = MakeText(barGo.transform, "", 18, Vector2.zero, new Vector2(total + 160f, ObjectiveLineH));
+        _objectiveLine.color = NoteCol;
+        var lr = _objectiveLine.rectTransform;
+        lr.anchorMin = lr.anchorMax = new Vector2(0.5f, 0f);
+        lr.pivot = new Vector2(0.5f, 0f);
+        lr.anchoredPosition = new Vector2(0f, 6f);
+        _objectiveLine.gameObject.SetActive(false);
+    }
+
+    const float TabBarBaseH    = 70f;   // 탭 높이 50 + 위아래 여백
+    const float ObjectiveLineH = 28f;
+
+    /// <summary>메뉴를 열 때 현재 목표 줄을 채운다. 없으면 숨기고 띠를 원래 높이로.</summary>
+    void RefreshObjectiveLine()
+    {
+        if (_objectiveLine == null || _tabBarRect == null) return;
+        string body = CurrentObjectiveBody();
+        bool on = !string.IsNullOrEmpty(body);
+        _objectiveLine.text = on ? $"현재 목표 · {body}" : "";
+        _objectiveLine.gameObject.SetActive(on);
+        _tabBarRect.sizeDelta = new Vector2(_tabBarRect.sizeDelta.x, TabBarBaseH + (on ? ObjectiveLineH : 0f));
+    }
+
+    /// <summary>집 구간에서만 목표를 보여 준다. 마을 · 숲(MapScene)과 타이틀에는 없다(E-81-1 문단 1867).</summary>
+    static string CurrentObjectiveBody()
+    {
+        string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        if (scene == SceneNames.Map || scene == SceneNames.Title) return "";
+        var om = ObjectiveManager.Instance;
+        if (om != null && !string.IsNullOrEmpty(om.CurrentBody)) return om.CurrentBody;
+        // 불러오기로 들어온 판은 ObjectiveManager 가 비어 있다 — 저장된 기록의 진행 중 목표를 쓴다
+        return JournalManager.CurrentEntry?.body ?? "";
     }
 
     /// <summary>탭 바 아래끝의 화면 픽셀 y. Overlay 캔버스라 월드 좌표가 곧 화면 픽셀이다.</summary>

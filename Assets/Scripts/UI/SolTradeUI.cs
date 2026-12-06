@@ -326,7 +326,10 @@ public class SolTradeUI : MonoBehaviour
 
             var txt = go.GetComponentInChildren<TMP_Text>();
             if (txt != null)
+            {
                 txt.text = reveal ? want.displayName : hiddenNameLabel;
+                FitNameInCell(txt);
+            }
 
             // 마을에서도 선택은 정상 동작한다. interactable=false 로 회색 처리하지 않는다.
             var btn = go.GetComponent<Button>();
@@ -603,6 +606,21 @@ public class SolTradeUI : MonoBehaviour
             EnterChoice();
         }
     }
+
+    /// <summary>
+    /// 품목 이름이 칸 밖으로 넘치지 않게 한다(「마른 씨앗 (색이 남은 것)」 · 플레이 점검 12-05 명령 10).
+    /// 칸 크기는 그대로 두고, 프리팹 글자 크기를 상한으로 줄바꿈 + 자동 축소한다. 짧은 이름(「???」 포함)은 크기가 그대로다.
+    /// </summary>
+    static void FitNameInCell(TMP_Text txt)
+    {
+        float max = txt.enableAutoSizing ? txt.fontSizeMax : txt.fontSize;
+        txt.textWrappingMode  = TextWrappingModes.Normal;
+        txt.overflowMode      = TextOverflowModes.Overflow;
+        txt.fontSizeMax       = max;
+        txt.fontSizeMin       = Mathf.Min(max, NameMinFontSize);
+        txt.enableAutoSizing  = true;
+    }
+    const float NameMinFontSize = 5f;   // 6 이면 「마른 씨앗 (색이 남은 것)」 두 줄이 14.3 로 칸(12)을 넘었다(12-05 실측)
 
     /// <summary>
     /// 슬롯 프리팹의 아이콘 Image 에 스프라이트를 넣는다.

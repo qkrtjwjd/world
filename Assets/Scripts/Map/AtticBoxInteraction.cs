@@ -164,14 +164,15 @@ public class AtticBoxInteraction : MonoBehaviour
         OverlayCut.Instance.Show(OverlayIds.HouseFrontDoorKey);
         yield return new WaitForSeconds(0.8f);
 
+        // D 371 → 374: 루의 대사가 먼저, 아이템 획득은 그 뒤(플레이 점검 12-05 명령 9 · 사용자 결정).
+        if (!string.IsNullOrEmpty(yarnNode_S10_Coat))
+            yield return YarnDialogue.PlayAndWait(yarnNode_S10_Coat, false);
+
         GiveItem(coatItem);
         GiveItem(frontDoorKeyItem);
         GameState.isFrontDoorKeyFound = true;
 
         yield return WaitForAcquisitionNotice();
-
-        if (!string.IsNullOrEmpty(yarnNode_S10_Coat))
-            yield return YarnDialogue.PlayAndWait(yarnNode_S10_Coat, false);
 
         OverlayCut.Instance.Hide();
     }

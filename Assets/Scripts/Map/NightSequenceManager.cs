@@ -24,6 +24,15 @@ public class NightSequenceManager : MonoBehaviour
     public string yarnNode_opening = "";
 
     // ── S#01 — 부엉이 ─────────────────────────────
+    [Header("S#03 → S#04 — 타이틀 로고 · 흰색에서 열리는 아침 (D 77 · D 95 · E-79 · 플레이 점검 12-05 명령 6)")]
+    [Tooltip("로고 그림. 비어 있으면 글자 「무채색 낙원」(맑은 고딕)을 자리 표시로 띄운다.")]
+    public Sprite titleLogoSprite;
+    [Tooltip("D 77 「천천히 암전(0.8초)」")] public float nightEndFadeSeconds   = 0.8f;
+    [Tooltip("D 77 로고 앞 검정")]           public float logoBlackBeforeSeconds = 1.0f;
+    [Tooltip("D 77 로고")]                   public float logoHoldSeconds        = 2.5f;
+    [Tooltip("D 77 로고 뒤 검정")]           public float logoBlackAfterSeconds  = 0.5f;
+    [Tooltip("D 95 흰 화면이 걷히는 시간")]  public float morningWhiteOpenSeconds = 1.2f;
+
     [Header("S#01 — 루의 방 / 심야 · 부엉이")]
     public string yarnNode_S1_OwlWake = "House_Owl_Wake";
 
@@ -141,7 +150,6 @@ public class NightSequenceManager : MonoBehaviour
 
     // ── 캐싱된 WaitForSeconds (GC 방지) ───────────────
     private static readonly WaitForSeconds _wait05s = new WaitForSeconds(0.5f);
-    private static readonly WaitForSeconds _wait07s = new WaitForSeconds(0.7f);
     private static readonly WaitForSeconds _wait1s  = new WaitForSeconds(1f);
     private static readonly WaitForSeconds _wait3s  = new WaitForSeconds(3f);
 
@@ -230,18 +238,32 @@ public class NightSequenceManager : MonoBehaviour
         // 예상치 못한 경로로 Lock이 누적됐을 경우를 대비한 최후 안전장치.
         PlayerInputLock.Instance.ForceUnlock();
 
-        TransitionManager.Instance?.DoTransition(() =>
-        {
-            RestoreBedCollisions();
-            RestoreSeraState();
-            if (nightLightingRoot != null) nightLightingRoot.SetActive(false);
-            if (dayLightingRoot   != null) dayLightingRoot.SetActive(true);
-            KitchenTriggerCutscene.Instance?.TeleportToDiningTable();
-        });
+        // D 77: 천천히 암전(0.8초) → 새 게임이면 무음 속 타이틀 로고(검정 1.0 · 로고 2.5 · 검정 0.5 · 입력으로 넘기지 못함)
+        //   → D 95: 흰 화면이 1.2초에 걸쳐 걷히며 아침(E-79). 이 경로는 밤을 아직 안 본 새 게임에서만 돈다(위 Start 조건).
+        //   전에는 일반 검정 전환(TransitionManager.DoTransition)으로 바로 부엌이 열렸다(플레이 점검 12-05 명령 6).
+        //   로고 · 흰색은 자기 캔버스(NightTitleCard)가 그린다 — TransitionManager 는 바꾸지 않는다(S#01 첫 화면 · 보호 구역 §3).
+        var inputLock = PlayerInputLock.Instance;
+        inputLock?.Lock();
+        var tm = TransitionManager.Instance;
+        if (tm != null) yield return tm.FadeToBlack(nightEndFadeSeconds);
+        var card = NightTitleCard.Create(titleLogoSprite);   // 검정으로 덮은 채 시작한다
+        if (tm != null) tm.ClearFadeNow();                   // 아래 암전은 카드가 덮고 있다
+
+        RestoreBedCollisions();
+        RestoreSeraState();
+        if (nightLightingRoot != null) nightLightingRoot.SetActive(false);
+        if (dayLightingRoot   != null) dayLightingRoot.SetActive(true);
+        KitchenTriggerCutscene.Instance?.TeleportToDiningTable();
+        Physics2D.SyncTransforms();
+
+        yield return card.PlayLogo(logoBlackBeforeSeconds, logoHoldSeconds, logoBlackAfterSeconds);
 
         RoomMaskController.EndEvent();   // S#04 는 KitchenTriggerCutscene 이 다시 건다
-        yield return _wait07s;
+        inputLock?.Unlock();
+        // 흰 화면 아래에서 컷신을 시작한다 — 루를 복도로 옮기고(명령 7) 접시를 놓는 것이 걷히기 전에 끝난다.
+        //   전에도 검정이 걷히는 끝 무렵(0.7초)에 시작했다.
         KitchenTriggerCutscene.Instance?.BeginCutscene();
+        yield return card.OpenFromWhite(morningWhiteOpenSeconds);
     }
 
     // ─── S#01 — 부엉이 ────────────────────────────
@@ -348,7 +370,7 @@ public class NightSequenceManager : MonoBehaviour
 
         // 창문 잠금 — 이 씬에서 가장 큰 소리. D 순서대로 「위험해」 앞에 온다(문단 41→43).
         PlaySfxIfNamed(windowLockSfxName);
-        yield return new WaitForSeconds(MoveValues.Get("S02_딸깍뒤_멈춤_초", 0.7f));
+        yield return new WaitForSeconds(MoveValues.Get("S02_딸깍뒤_멈춤_초", 1.0f));   // D 53 · E-79: 딸깍 뒤 1.0초 무음
 
         yield return YarnDialogue.PlayAndWait(yarnNode_S2_Window, false);
 

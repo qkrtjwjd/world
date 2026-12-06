@@ -6,9 +6,10 @@ using TMPro;
 
 /// <summary>
 /// Objective Panel 중앙 관리 싱글턴.
-/// ShowObjective() 호출 시 전체 패널을 5초간 표시한 뒤 자동으로 숨기고,
-/// 화면 우상단 HUD 패널에 본문 텍스트를 소형으로 표시한다.
-/// HideObjective()를 직접 호출하면 5초 이전에도 즉시 HUD로 전환된다.
+/// 목표 문구는 늘 띄워 두지 않는다(E-81-1 · F-5-3). 바뀔 때 패널을 0.3초에 나타내 3초 보인 뒤
+/// 0.3초에 지운다. 접힌 HUD(hudPanel)로 남기지 않는다 — hudPanel 은 배선 호환으로만 두고 늘 꺼 둔다.
+/// 현재 목표 문자열은 <see cref="CurrentBody"/> 와 JournalManager 에 남아 다시 볼 수 있다.
+/// 마을(MapScene)에 들어서면 현재 목표를 비운다(E-81-1 문단 1867).
 /// </summary>
 public class ObjectiveManager : MonoBehaviour
 {
@@ -23,8 +24,18 @@ public class ObjectiveManager : MonoBehaviour
     public GameObject hudPanel;
     public TMP_Text hudText;
 
+    [Header("표시 시간 (F-5-3: 나타남 0.3초 · 3초 · 사라짐 0.3초)")]
+    public float fadeInSeconds  = 0.3f;
+    public float holdSeconds    = 3f;
+    public float fadeOutSeconds = 0.3f;
+
     private Coroutine _autoHideCoroutine;
     private string _currentBody;
+    private string _currentHeader;
+
+    /// <summary>지금 목표(화면에서 지운 뒤에도 남는다). 없으면 빈 문자열.</summary>
+    public string CurrentBody   => _currentBody ?? string.Empty;
+    public string CurrentHeader => _currentHeader ?? string.Empty;
     private int _hudSuppressCount = 0;
 
     // ── 대사 중 목표 패널 억제 (2026-08-08) ──────────────────────────
@@ -64,19 +75,31 @@ public class ObjectiveManager : MonoBehaviour
 
         // 타이틀에는 목표가 없다. 그만두기로 돌아오면 HUD 가 남아 상자가 그대로 보였다(2026-11-06).
         if (scene.name == SceneNames.Title) ResetCutscene();
+
+        // 마을 · 숲에는 원고에 목표가 없다 — 집에서 들고 온 목표를 비운다(E-81-1 문단 1867).
+        //   JournalManager 기록 · 저장 데이터는 건드리지 않는다(완료 처리하면 체크포인트 저장이 돈다).
+        if (scene.name == SceneNames.Map) ClearObjective();
+    }
+
+    /// <summary>현재 목표를 비우고 패널을 바로 내린다. 대사 중에 밀어 둔 목표도 버린다.</summary>
+    public void ClearObjective()
+    {
+        if (_autoHideCoroutine != null) { StopCoroutine(_autoHideCoroutine); _autoHideCoroutine = null; }
+        if (objectivePanel != null) objectivePanel.SetActive(false);
+        if (hudPanel != null) hudPanel.SetActive(false);
+        _currentBody         = string.Empty;
+        _currentHeader       = string.Empty;
+        _hasPendingObjective = false;
     }
 
     bool _coveredByPanel;
 
-    /// <summary>저장 · 불러오기 패널이 떠 있는 동안 목표 상자를 가린다. 닫으면 내용이 있을 때 되돌린다.</summary>
+    /// <summary>저장 · 불러오기 패널이 떠 있는 동안 목표 상자를 가린다. 접힌 HUD 를 두지 않으므로 닫아도 되살리지 않는다.</summary>
     public void SetCoveredByPanel(bool covered)
     {
         if (_coveredByPanel == covered) return;
         _coveredByPanel = covered;
-        if (hudPanel == null) return;
-        if (covered) hudPanel.SetActive(false);
-        else if (!string.IsNullOrEmpty(_currentBody) && _hudSuppressCount == 0
-                 && (objectivePanel == null || !objectivePanel.activeSelf)) hudPanel.SetActive(true);
+        if (hudPanel != null) hudPanel.SetActive(false);
     }
 
     void OnDestroy()
@@ -118,11 +141,7 @@ public class ObjectiveManager : MonoBehaviour
             if (objectivePanel != null) objectivePanel.SetActive(false);
             if (hudPanel       != null) hudPanel.SetActive(false);
         }
-        else if (!string.IsNullOrEmpty(_currentBody))
-        {
-            // 다시 켤 때 HUD 복원
-            CollapseToHUD();
-        }
+        // 다시 켜도 지난 목표를 되살려 띄우지 않는다 — 목표는 바뀔 때만 뜬다(E-81-1).
     }
 
     /// <summary>
@@ -149,18 +168,20 @@ public class ObjectiveManager : MonoBehaviour
     /// <summary>실제 표시. 저널 기록은 하지 않는다(ShowObjective 가 이미 남겼다).</summary>
     void ShowObjectiveNow(string header, string body)
     {
-        _currentBody = body;
+        _currentBody   = body;
+        _currentHeader = header;
         UISfx.Objective();   // 실제로 패널이 뜨는 순간 — 대사 중이라 미뤄졌으면 대사가 끝난 뒤에 난다
         if (objectiveHeaderText != null) objectiveHeaderText.text = header;
         if (objectiveBodyText   != null) objectiveBodyText.text   = body;
-        if (objectivePanel != null) objectivePanel.SetActive(true);
         if (hudPanel != null) hudPanel.SetActive(false);
 
         if (_autoHideCoroutine != null) StopCoroutine(_autoHideCoroutine);
-        _autoHideCoroutine = StartCoroutine(AutoHide());
+        if (objectivePanel == null) { _autoHideCoroutine = null; return; }
+        objectivePanel.SetActive(true);
+        _autoHideCoroutine = StartCoroutine(ShowThenHide());
     }
 
-    /// <summary>5초 대기 없이 즉시 패널을 숨기고 HUD로 전환한다.</summary>
+    /// <summary>패널을 바로 내린다. 현재 목표 문자열은 남긴다.</summary>
     public void HideObjective()
     {
         if (_autoHideCoroutine != null)
@@ -168,22 +189,39 @@ public class ObjectiveManager : MonoBehaviour
             StopCoroutine(_autoHideCoroutine);
             _autoHideCoroutine = null;
         }
-        CollapseToHUD();
-    }
-
-    IEnumerator AutoHide()
-    {
-        yield return new WaitForSeconds(3f);
-        _autoHideCoroutine = null;
-        CollapseToHUD();
-    }
-
-    void CollapseToHUD()
-    {
         if (objectivePanel != null) objectivePanel.SetActive(false);
-        if (hudPanel == null || string.IsNullOrEmpty(_currentBody)) return;
-        if (hudText != null) hudText.text = _currentBody;
-        if (!_coveredByPanel) hudPanel.SetActive(true);
+    }
+
+    CanvasGroup PanelGroup()
+    {
+        var cg = objectivePanel.GetComponent<CanvasGroup>();
+        if (cg == null) cg = objectivePanel.AddComponent<CanvasGroup>();
+        return cg;
+    }
+
+    /// <summary>나타남 → 보임 → 사라짐 뒤 패널을 끈다. 게임 시간 기준(일시정지 중에는 멈춘다).</summary>
+    IEnumerator ShowThenHide()
+    {
+        var cg = PanelGroup();
+
+        for (float t = 0f; t < fadeInSeconds; t += Time.deltaTime)
+        {
+            cg.alpha = Mathf.Clamp01(t / fadeInSeconds);
+            yield return null;
+        }
+        cg.alpha = 1f;
+
+        yield return new WaitForSeconds(holdSeconds);
+
+        for (float t = 0f; t < fadeOutSeconds; t += Time.deltaTime)
+        {
+            cg.alpha = 1f - Mathf.Clamp01(t / fadeOutSeconds);
+            yield return null;
+        }
+
+        objectivePanel.SetActive(false);
+        cg.alpha = 1f;   // 다음에 켤 때 다른 경로(SetActive 만 하는 곳)에서도 보이도록 되돌린다
+        _autoHideCoroutine = null;
     }
 
     /// <summary>HUD 패널을 숨긴다. 중첩 호출을 카운트하여 모든 suppress가 해제돼야 복원된다.</summary>
@@ -201,8 +239,7 @@ public class ObjectiveManager : MonoBehaviour
         _hudSuppressCount = Mathf.Max(0, _hudSuppressCount - 1);
         if (_hudSuppressCount > 0) return;
 
-        if (!string.IsNullOrEmpty(_currentBody) && hudPanel != null)
-            hudPanel.SetActive(true);
+        // 접힌 목표 HUD 는 되살리지 않는다(E-81-1).
         HudCanvas.SetSuppressed(false);
         if (InteractionTextUI.Instance != null) InteractionTextUI.Instance.gameObject.SetActive(true);
     }
