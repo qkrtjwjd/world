@@ -501,7 +501,12 @@ public class NightSequenceManager : MonoBehaviour
         if (delta.sqrMagnitude < 0.0001f) yield break;
 
         // 우편함 18: 곧은 선이 아니라 가로 · 세로 구간으로 걷는다. 걸리는 시간(SmoothStep)은 그대로 — 그 시간 동안 경로를 따라 간다.
-        var path = new AxisPath(start).AddAuto(target, MoveMarker.VerticalFirst(M_LuBed), lu.transform, "S#02 루").Begin();
+        // 우편함 62: 침대 자리는 「루 침대」 콜라이더 안이라 검사하면 늘 막힌다 — 침대 옆 표식(콜라이더 밖)까지만 검사해 걷고, 마지막 구간은 검사 없이 침대 자리로.
+        Vector2 bedSide = MoveMarker.Pos(M_LuBedSide, new Vector2(target.x - S02_LuBedSideGap, target.y));
+        var path = new AxisPath(start)
+            .AddAuto(bedSide, MoveMarker.VerticalFirst(M_LuBedSide), lu.transform, "S#02 루")
+            .Add(target, MoveMarker.VerticalFirst(M_LuBed))
+            .Begin();
         FaceLuAxis(lu.transform, anim, path.Direction);
         if (anim != null) anim.SetBool("isRun", true);
         PixelSnap.Begin(lu.transform);
@@ -586,6 +591,9 @@ public class NightSequenceManager : MonoBehaviour
     public const string M_Window      = "동선_S02_세라_창가";
     public const string M_HallExit    = "동선_S02_세라_복도끝";
     public const string M_LuBed       = "동선_S02_루_침대";
+    // 우편함 62: 침대 왼쪽 옆(「루 침대」 콜라이더 밖 · y 는 침대 자리와 같게). 표식이 없으면 침대 자리에서 왼쪽으로 S02_LuBedSideGap.
+    public const string M_LuBedSide   = "동선_S02_루_침대옆";
+    const float S02_LuBedSideGap = 0.78f;
     public const string M_LuWindow    = "동선_S01_루_창문";
 
     // 우편함 20: 침대 칸 위(단단한 침대 콜라이더 안)에 서면 물리가 루를 밀어낸다 — 밤 동안만 그 자리와 겹치는 단단한 콜라이더와의 충돌을 끈다.
