@@ -302,6 +302,8 @@ public class KitchenTriggerCutscene : MonoBehaviour
         StartBirdsongLoop();
         // D 97~101: 「나와. 다 됐어.」 → 접시 → 루가 나온다 → 「잘 잤니?」(플레이 점검 12-05 명령 7 · 사용자 결정 「루 등장만」).
         //   루는 가려진 복도(부엌 화면 밖)에서 시작해 노드 안 <<lu_come_to_table>> 에서 식탁까지 걸어 나온다.
+        // 우편함 63: 루는 루의 방 안 문 가까이에서 시작하고 카메라는 루를 비춘다(루의 방 경계) — 걸어 나오는 동안 추적.
+        //   ⚠ D S#04A [CAM] 문단 95(부엌 전경 고정)와 다름 — 사용자 지시 2026-12-08, 카메라는 루를 비춘다. D 원고 개정 대기.
         PlaceLuForS4A();
         yield return YarnDialogue.PlayAndWait(yarnNode_S4A_ThreePlates, false);
         // 대사를 건너뛰는 등으로 걷기 명령이 안 불렸으면 식탁 자리로 바로 옮긴다.
@@ -309,9 +311,14 @@ public class KitchenTriggerCutscene : MonoBehaviour
     }
 
     // ── S#04A 루 등장(플레이 점검 12-05 명령 7) ──
-    public const string M_S4A_LuStart = "동선_S04A_루_출발";     // 복도 · 거실 벽 틈 위(부엌 화면 밖 · 가림 아래)
+    public const string M_S4A_LuStart = "동선_S04A_루_출발";     // 우편함 63: 루의 방 안 문 가까이(전에는 복도 · 거실 벽 틈 위)
     public const string M_S4A_LuVia   = "동선_S04A_루_거실통로"; // 벽 틈 아래 · 소파와 장식장 사이 줄
-    static readonly Vector2 S4A_LuStartDefault = new Vector2(4.60f, 3.40f);
+    static readonly Vector2 S4A_LuStartDefault = new Vector2(-2.42f, 5.85f);   // 우편함 63(전 4.60, 3.40)
+    // 우편함 63: 루의 방 문 밖(복도) · 복도에서 거실로 내려가는 벽 틈 위. 문 구간(출발 → 문밖)은 문 · 벽 충돌을 끄고 곧게 세로로 지난다.
+    public const string M_S4A_LuDoorOut = "동선_S04A_루_문밖";
+    public const string M_S4A_LuHall    = "동선_S04A_루_복도";
+    static readonly Vector2 S4A_LuDoorOutDefault = new Vector2(-2.42f, 4.60f);
+    static readonly Vector2 S4A_LuHallDefault    = new Vector2(4.60f, 4.60f);
     static readonly Vector2 S4A_LuViaDefault   = new Vector2(4.60f, 1.55f);
     // 우편함 61-3: 소파 위끝(1.15)과 싱크대 · 냉장고 아래끝(1.78) 사이 줄 × 식탁 자리 x. 거실통로에서 세로 먼저 내려와 이 줄로 가로 → 식탁 자리로 곧게 세로.
     public const string M_S4A_LuTableAbove = "동선_S04A_루_식탁위";
@@ -341,8 +348,69 @@ public class KitchenTriggerCutscene : MonoBehaviour
         if (lu == null || playerDiningSpawn == null) return;
         SetLuPos(lu, MoveMarker.Pos(M_S4A_LuStart, S4A_LuStartDefault));
         LuPose.Face(lu, Vector2.down);
-        UpdateS4ALuVisible(lu);
+        // 우편함 63: 루의 방에 있는 것으로 하고 카메라를 그 방(루)에 붙인다 — 흰 화면이 걷힐 때 루가 보인다.
+        //   루 그림을 끄던 UpdateS4ALuVisible(부엌 화면에서 벽 위로 머리가 떠 보이던 것)은 이 구간에서 부르지 않는다.
+        FrameLuRoomForS4A();
         _s4aLuWaiting = true;
+    }
+
+    /// <summary>우편함 63: 루의 방에 들어선 것으로 하고 카메라를 루의 방 경계에 붙인 채 추적(루)으로 둔다.</summary>
+    void FrameLuRoomForS4A()
+    {
+        if (luRoom != null)
+        {
+            luRoom.EnterRoom();
+            CameraFollow.Instance?.SetBound(luRoom.roomBound, snap: true);
+        }
+        CameraDirector.Instance?.Track();
+        CameraFollow.Instance?.SnapCameraToFollow();
+    }
+
+    /// <summary>우편함 63: a → b 를 루 몸통 크기로 쓸어 걸리는 단단한 벽 · 문과의 충돌을 끈다(루의 방 문 구간). 끈 것을 돌려준다.</summary>
+    static System.Collections.Generic.List<Collider2D> IgnoreS4APassCollisions(Transform lu, Vector2 a, Vector2 b)
+    {
+        var list = new System.Collections.Generic.List<Collider2D>();
+        var luCol = lu.GetComponent<Collider2D>();
+        Vector2 d = b - a;
+        if (luCol == null || d.sqrMagnitude < 0.0001f) return list;
+        Vector2 off = (Vector2)luCol.bounds.center - (Vector2)lu.position;
+        foreach (var h in Physics2D.BoxCastAll(a + off, (Vector2)luCol.bounds.size * 0.98f, 0f, d.normalized, d.magnitude))
+        {
+            var c = h.collider;
+            if (c == null || c.isTrigger || c == luCol || list.Contains(c)) continue;
+            if (c.attachedRigidbody != null && c.attachedRigidbody.bodyType != RigidbodyType2D.Static) continue;
+            Physics2D.IgnoreCollision(luCol, c, true);
+            list.Add(c);
+        }
+        if (list.Count > 0) Dbg.Log($"[KitchenTriggerCutscene] S#04A 루의 방 문 구간 — {string.Join(", ", list.ConvertAll(c => c.name))} 충돌을 걷는 동안 끈다");
+        return list;
+    }
+
+    /// <summary>우편함 63: 부엌 · 거실 한 화면 자리(경계 사각형 — 화면보다 작은 축은 가운데)로 스크롤한 뒤 그 경계에 붙인다.</summary>
+    IEnumerator ScrollToKitchenLivingForS4A()
+    {
+        var cd = CameraDirector.Instance;
+        var cam = Camera.main;
+        if (cd == null || cam == null || kitchenLivingBound == null) yield break;
+        var b = kitchenLivingBound; var t = b.transform; Vector2 h = b.size * 0.5f;
+        Vector2 c0 = t.TransformPoint(b.offset - h), c1 = t.TransformPoint(b.offset + h);
+        Rect r = Rect.MinMaxRect(Mathf.Min(c0.x, c1.x), Mathf.Min(c0.y, c1.y), Mathf.Max(c0.x, c1.x), Mathf.Max(c0.y, c1.y));
+        float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
+        // 화면보다 큰 축은 식탁 자리(도착 뒤 TeleportToDiningTable 이 붙는 자리)를 기준으로 자른다 — 도착 뒤 화면이 전과 같게.
+        Vector2 p = playerDiningSpawn != null ? (Vector2)playerDiningSpawn.position : (Vector2)cam.transform.position;
+        Vector2 target = new Vector2(
+            r.width  <= halfW * 2f ? r.center.x : Mathf.Clamp(p.x, r.xMin + halfW, r.xMax - halfW),
+            r.height <= halfH * 2f ? r.center.y : Mathf.Clamp(p.y, r.yMin + halfH, r.yMax - halfH));
+        yield return cd.ScrollTo(target, MoveValues.Get("S04A_부엌화면_스크롤_속도", 6f));
+        CameraFollow.Instance?.SetBound(kitchenLivingBound, snap: true);
+        Dbg.Log($"[KitchenTriggerCutscene] S#04A 부엌 · 거실 한 화면 {target}");
+    }
+
+    static void RestoreS4APassCollisions(Transform lu, System.Collections.Generic.List<Collider2D> list)
+    {
+        var luCol = lu != null ? lu.GetComponent<Collider2D>() : null;
+        if (luCol == null || list == null) return;
+        foreach (var c in list) if (c != null) Physics2D.IgnoreCollision(luCol, c, false);
     }
 
     static void SetLuPos(Transform lu, Vector2 p)
@@ -353,7 +421,11 @@ public class KitchenTriggerCutscene : MonoBehaviour
         lu.position = v;
     }
 
-    /// <summary>시작 → 벽 틈 아래(세로) → 거실 통로 → 식탁위 줄까지 세로 · 식탁 x 까지 가로(우편함 61-3) → 식탁 자리(세로). 속도 S04A_루_걸음_속도.</summary>
+    /// <summary>
+    /// 우편함 63: 루의 방 안(출발) → 문밖(세로 · 문 구간) → 복도(가로) → 벽 틈 아래 거실 통로(세로) → 식탁위 줄 · 식탁 x(우편함 61-3) → 식탁 자리(세로).
+    /// 카메라는 추적으로 루를 따라간다 — 걷기 시작에 방 경계를 풀고(씬 기본 경계), 방 경계를 벗어나면 방에서 나간 것으로, 거실 통로에 닿으면 부엌 · 거실 한 화면 자리로 스크롤.
+    /// ⚠ D S#04A [CAM] 문단 95(부엌 전경 고정)와 다름 — 사용자 지시 2026-12-08, 카메라는 루를 비춘다. D 원고 개정 대기. 속도 S04A_루_걸음_속도.
+    /// </summary>
     IEnumerator LuComeToTable()
     {
         Dbg.Log($"[KitchenTriggerCutscene] S#04A 루 걸어 나옴 시작(대기 {_s4aLuWaiting})");
@@ -362,26 +434,51 @@ public class KitchenTriggerCutscene : MonoBehaviour
         if (lu == null || playerDiningSpawn == null) { _s4aLuWaiting = false; yield break; }
         _s4aLuWalking = true;
         Vector2 seat = playerDiningSpawn.position;
+        Vector2 doorOut = MoveMarker.Pos(M_S4A_LuDoorOut, S4A_LuDoorOutDefault);
+        Vector2 livingVia = MoveMarker.Pos(M_S4A_LuVia, S4A_LuViaDefault);
+        var passIgnored = IgnoreS4APassCollisions(lu, lu.position, doorOut);
         var path = new AxisPath(lu.position)
-            .AddAuto(MoveMarker.Pos(M_S4A_LuVia, S4A_LuViaDefault), true, lu, "S#04A 루")
+            .Add(doorOut, true)   // 루의 방 문 구간 — 벽 · 문 콜라이더를 지나므로 검사하지 않는다(우편함 63)
+            .AddAuto(MoveMarker.Pos(M_S4A_LuHall, S4A_LuHallDefault), MoveMarker.VerticalFirst(M_S4A_LuHall), lu, "S#04A 루")
+            .AddAuto(livingVia, true, lu, "S#04A 루")
             .AddAuto(MoveMarker.Pos(M_S4A_LuTableAbove, S4A_LuTableAboveDefault), MoveMarker.Find(M_S4A_LuTableAbove) == null || MoveMarker.VerticalFirst(M_S4A_LuTableAbove), lu, "S#04A 루")
             .Add(seat, true)   // 식탁 자리는 「부엌 의자」 콜라이더 안이라 검사하면 늘 막힌다 — 식탁위 표식에서 곧게 세로(우편함 61-3)
             .Begin();
         float speed = MoveValues.Get("S04A_루_걸음_속도", 2.25f);
-        UpdateS4ALuVisible(lu);
+        CameraDirector.Instance?.Track(rejoin: true);   // 우편함 63: 노드의 <<cam "고정">> 뒤 — 루를 따라간다
+        // 걷기 시작에 루의 방 경계(방 전경 고정)를 풀어 씬 기본 경계로 — 문을 지나는 루를 카메라가 따라간다(Home 에는 SceneCameraBounds 가 없어 제한 없이 추적).
+        CameraFollow.Instance?.SetBound(null, blend: true);
+        bool leftRoom = false, kitchenFramed = false;
         var anim = lu.GetComponent<Animator>();
         LuPose.Face(lu, path.Direction);
         if (anim != null) anim.SetBool("isRun", true);
         PixelSnap.Begin(lu);
         while (!path.Done)
         {
-            SetLuPos(lu, path.Step(speed * Time.deltaTime));
-            UpdateS4ALuVisible(lu);
+            Vector2 q = path.Step(speed * Time.deltaTime);
+            SetLuPos(lu, q);
+            // 우편함 63: 루의 방 경계를 벗어나면 방에서 나간 것으로(덮개 · 현재 방) — 걸어서 방을 나갈 때(RoomTransfer.OnTriggerExit2D)와 같다.
+            if (!leftRoom && luRoom != null && luRoom.roomBound != null && !luRoom.roomBound.bounds.Contains(new Vector3(q.x, q.y, luRoom.roomBound.bounds.center.z)))
+            {
+                leftRoom = true;
+                if (RoomTransfer.CurrentRoom == luRoom) RoomTransfer.LeaveCurrent();
+                Dbg.Log($"[KitchenTriggerCutscene] S#04A 루 방을 나옴 {q}");
+            }
+            // 거실 통로에 닿으면 부엌 · 거실 한 화면 자리로 스크롤(CameraDirector.ScrollTo) — 닿으면 그 경계에 붙인다.
+            //   ⚠ 복도 구간은 씬 기본 경계가 없어(Home 에 SceneCameraBounds 없음) CameraFollow 의 넘김 보간 시작점이 루의 방 자리로 남아 있다 —
+            //   SetBound(blend) 로는 한 프레임 루의 방으로 튀었다(우편함 63 사본 실측). 그래서 스크롤로 옮긴다.
+            if (!kitchenFramed && (q - livingVia).sqrMagnitude < 0.0001f)
+            {
+                kitchenFramed = true;
+                if (kitchenLivingBound != null) StartCoroutine(ScrollToKitchenLivingForS4A());
+                Dbg.Log($"[KitchenTriggerCutscene] S#04A 루 거실 통로 {q} — 부엌 · 거실 한 화면으로 스크롤");
+            }
             if (path.LegChanged) { LuPose.Face(lu, path.Direction); if (anim != null) anim.SetBool("isRun", true); }
             if (path.Done) break;
             yield return null;
         }
         PixelSnap.End(lu);
+        RestoreS4APassCollisions(lu, passIgnored);
         ShowS4ALu();   // 끝까지 위에 있었어도 다시 켠다
         _s4aLuWaiting = false;
         TeleportToDiningTable();            // 앉는 자리 처리(SeatIgnore)와 세라 자리를 원래대로 맞춘다
