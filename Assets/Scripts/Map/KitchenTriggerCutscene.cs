@@ -313,7 +313,7 @@ public class KitchenTriggerCutscene : MonoBehaviour
     // ── S#04A 루 등장(플레이 점검 12-05 명령 7) ──
     public const string M_S4A_LuStart = "동선_S04A_루_출발";     // 우편함 63: 루의 방 안 문 가까이(전에는 복도 · 거실 벽 틈 위)
     public const string M_S4A_LuVia   = "동선_S04A_루_거실통로"; // 벽 틈 아래 · 소파와 장식장 사이 줄
-    static readonly Vector2 S4A_LuStartDefault = new Vector2(-2.42f, 5.85f);   // 우편함 63(전 4.60, 3.40)
+    static readonly Vector2 S4A_LuStartDefault = new Vector2(-2.42f, 7.25f);   // 우편함 64(전 5.85 — 대화창에 가림) · 63(전 4.60, 3.40)
     // 우편함 63: 루의 방 문 밖(복도) · 복도에서 거실로 내려가는 벽 틈 위. 문 구간(출발 → 문밖)은 문 · 벽 충돌을 끄고 곧게 세로로 지난다.
     public const string M_S4A_LuDoorOut = "동선_S04A_루_문밖";
     public const string M_S4A_LuHall    = "동선_S04A_루_복도";
