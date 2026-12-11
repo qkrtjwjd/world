@@ -325,6 +325,7 @@ public class BadEndingDirector : MonoBehaviour
         if (ambientLight != null && ambientIntensities != null && ambientIntensities.Length > 0)
             ambientLight.intensity = ambientIntensities[ambientIntensities.Length - 1];
 
+        HouseWindowDaylight.SetEvening(true);       // 암전 속에서 — 창밖 저녁 하늘 · 거실 바닥 햇빛 끔(우편함 65)
         HideSera();
         TeleportPlayer(luBedSpawn != null ? luBedSpawn : luRoomSpawn);
         BindRoomBound(luRoomSpawn);
@@ -549,6 +550,7 @@ public class BadEndingDirector : MonoBehaviour
 
         // 암전 속에서 끈다. BE#01-c 는 b 의 고정 구도를 그대로 잇기 때문에 그 사이에 끄면 빛이 툭 꺼져 보인다.
         SetLivingLight(false);
+        HouseWindowDaylight.SetEvening(true);       // 창밖 저녁 하늘 · 거실 바닥 햇빛 끔(우편함 65)
 
         // 루의 방. 부엌에서 저녁을 만드는 소리(멀리) → 정적.
         HideSera();
@@ -639,6 +641,7 @@ public class BadEndingDirector : MonoBehaviour
         // ⚠ 여기서 페이드 인을 하지 않는다. 마을에서 넘어올 때 TransitionManager 의
         //    씬 전환이 이미 페이드 인을 맡고 있고, 겹치면 두 코루틴이 같은 오버레이를 다툰다.
         //    이동은 코루틴의 첫 동기 구간에서 끝나므로 페이드가 걷힐 때 이미 방 안이다.
+        HouseWindowDaylight.SetEvening(true);           // 창밖 저녁 하늘 · 거실 바닥 햇빛 끔 — BE#02-c 까지(우편함 65)
         SetLuPosition(luLockedRoomPoint);
         BindRoomBound(luRoomSpawn);
         FaceLu(seraDoorwayPoint - luLockedRoomPoint);   // 문을 바라본다
@@ -850,6 +853,7 @@ public class BadEndingDirector : MonoBehaviour
 
         if (ambientLight != null)
             ambientLight.intensity = _origAmbientIntensity;
+        HouseWindowDaylight.SetEvening(false);
 
         YarnDialogue.UnlockPlayer(_lockedCtrl);
         _lockedCtrl = null;
