@@ -18,10 +18,10 @@ public class ClickingEmitter : MonoBehaviour
 {
     [Header("발동 주기 (F-6 초안값)")]
     [Tooltip("인형화 0~30 구간. 데모 기본 구간이다. " +
-             "F-6 「90초당 1회」 — 순찰 1라운드 110초당 1회꼴이라 " +
-             "C-7-2 의 「마을은 라운드당 1~2회」와 맞는다. " +
-             "⛔ 옛 값 60초로 되돌리지 말 것 (F v1.18 개정).")]
-    public float intervalAutonomy = 90f;
+             "F-6 「약 200초당 1회」(F v1.57 · E-83-2 ※ · 사용자 결정 2026-12-11 · 우편함 68) — 순찰 1라운드 약 283~340초(E-88-5)에 " +
+             "1~2회라 C-7-2 의 「마을은 라운드당 1~2회」와 맞는다. 실제 값은 MapScene 의 이 필드다. " +
+             "⛔ 옛 값 60초 · 90초로 되돌리지 말 것 (F v1.18 · v1.57 개정).")]
+    public float intervalAutonomy = 200f;
     [Tooltip("인형화 31~60 구간. 31 돌파 시 체감 난도가 눈에 띄게 오른다. " +
              "F-6 「40초당 1회」. ⛔ 옛 값 25초로 되돌리지 말 것 (F v1.18 개정).")]
     public float intervalCrack = 40f;

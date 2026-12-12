@@ -163,7 +163,9 @@
       "집_루의방_야광별":     "house_lu_room_glow_stars",
       "집_루의방_마시멜로그릇": "house_lu_room_marshmallow_bowl",
       "집_루의방_동화책":     "house_lu_room_storybook",
-      "집_루의방_문틈쪽지":   "house_lu_room_door_note"
+      "집_루의방_문틈쪽지":   "house_lu_room_door_note",
+      "마을_광장_분수":       "town_plaza_fountain",
+      "마을_마지막담벼락":   "town_last_wall"
     },
     "layout": {
       "집":   { "밀도": [13, 13], "대비": [2, 2], "선택": [0, 0] },
