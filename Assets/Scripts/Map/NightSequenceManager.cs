@@ -368,7 +368,17 @@ public class NightSequenceManager : MonoBehaviour
         // 창밖을 내다보는 한 박자. 굳은 표정은 플레이어에게도 보여주지 않는다(2회차 복선).
         yield return new WaitForSeconds(MoveValues.Get("S02_세라_창가_멈춤_초", 1f));
 
+        // 우편함 67 · E-92-1 · D-S#02 ▶ 연출 — 딸깍 직전, 잠금장치 클로즈업 오버레이(세라의 손이 얹힌 프레임)에서 멈춘다.
+        //   손만 보이고 얼굴은 없다. 멈춤 동안 소리를 넣지 않고, 멈춤이 끝나는 프레임에 오버레이를 닫고 딸깍을 낸다.
+        //   그림이 없으면 OverlayCut 의 빈 틀(출시 빌드는 건너뜀) — 멈춤 시간은 그대로 지킨다.
+        float lockHandHold = Mathf.Max(0f, MoveValues.Get("S02_잠금장치_손_멈춤_초", 0.5f));
+        OverlayCut.Instance.Show(OverlayIds.HouseWindowLockSeraHand);
+        Dbg.Log($"[NightSequenceManager] S#02 잠금장치 손 오버레이 열림 · 프레임 {Time.frameCount} · t={Time.time:0.000} · 멈춤 {lockHandHold}초");
+        yield return new WaitForSeconds(lockHandHold);
+        OverlayCut.Instance.Hide();
+
         // 창문 잠금 — 이 씬에서 가장 큰 소리. D 순서대로 「위험해」 앞에 온다(문단 41→43).
+        Dbg.Log($"[NightSequenceManager] S#02 딸깍 · 프레임 {Time.frameCount} · t={Time.time:0.000} · 소리 '{windowLockSfxName}'{(string.IsNullOrEmpty(windowLockSfxName) ? " (비어 있음 — 무음)" : "")}");
         PlaySfxIfNamed(windowLockSfxName);
         yield return new WaitForSeconds(MoveValues.Get("S02_딸깍뒤_멈춤_초", 1.0f));   // D 53 · E-79: 딸깍 뒤 1.0초 무음
 

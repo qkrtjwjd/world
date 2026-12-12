@@ -18,6 +18,7 @@ public static class OverlayIds
     // ── 집 ──────────────────────────────────────────────────────────────
     public const string HouseSeraDoorEye       = "house_overlay_sera_door_eye";       // 집_루의방_세라문틈눈 · S#02
     public const string HouseSeraTuckHand      = "house_overlay_sera_tuck_hand";      // 집_루의방_이불여미는손 · S#02
+    public const string HouseWindowLockSeraHand = "house_overlay_window_lock_sera_hand"; // 집_루의방_창문잠금장치 · 세라 손이 얹힌 프레임 · S#02 딸깍 전 (E-92-1 · F v1.58 · 우편함 67 — 임시 ID, F-8-3 표에 아직 없음)
     /// <summary>
     /// 집_루의방_도자기손 · S#03 · S#04B. 마디 변형까지 한 ID 다 — 그림 파일만
     /// <see cref="PorcelainTwoJoints"/> · <see cref="PorcelainThreeJoints"/> 접미로 나누고 인형화 단계로 고른다(F-8-3 문단 955).
@@ -57,5 +58,6 @@ public static class OverlayIds
         TownSeraTakeHand,
         ForestSleeveFingertip, ForestSugarcubeFingers, ForestBarrierDome,
         ForestSolEye,   // 우편함 46 — 임시 ID(표 밖 · 맨 뒤)
+        HouseWindowLockSeraHand,   // 우편함 67 — 임시 ID(표 밖 · 맨 뒤)
     };
 }

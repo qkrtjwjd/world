@@ -8,7 +8,7 @@ using UnityEngine;
 ///   S#04F               진행. 툭 소리 뒤 이 창문을 조사하면 마당의 각설탕 씬이 이어진다(KitchenTriggerCutscene).
 ///   S#04F 이후 · 녹기 전  대사창 없음. 「마당의 각설탕」 오버레이를 다시 띄운다.
 ///   녹은 뒤 첫 조사      「마당의 녹은 각설탕」 오버레이 + 루 대사 1줄. 대사는 한 번만.
-///   그 이후             아무것도 띄우지 않는다. 녹은 각설탕은 창 너머 배경으로만 보인다.
+///   그 이후             대사 없이 「마당의 녹은 각설탕」 오버레이만 조사할 때마다 띄운다(E-91-3 · 우편함 67). 창 너머 배경에는 각설탕이 없다.
 ///
 /// 창밖을 보는 조사는 결계 접촉이 아니다 — S#12 제한 시간 중에도 같은 처리이며 접촉 반응을 걸지 않는다(C-14-2-3).
 /// 대비 오브젝트가 아니므로 현실 필터에서도 같은 오버레이 1벌이다.
@@ -53,7 +53,9 @@ public class LivingWindowInspect : MonoBehaviour, IInspectOverride
             return true;
         }
 
-        return true;   // 그 이후 — 아무것도 띄우지 않는다
+        // 그 이후 — 대사 없이 녹은 각설탕 오버레이만, 조사할 때마다(E-91-3 · F-3-2 · 우편함 67).
+        StartCoroutine(Run(OverlayIds.HouseYardSugarcubeMelted, null));
+        return true;
     }
 
     IEnumerator Run(string overlayId, string node)
