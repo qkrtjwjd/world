@@ -371,11 +371,13 @@ public class ForestBarrierDirector : MonoBehaviour
         _bgmStoppedForWalk = true;
         AudioManager.Instance?.StopAllBGM();
         Dbg.Log($"[S#21] S#21A 시작 — BGM 정지 · 프레임 {Time.frameCount}");
+        Dbg.Log($"[S#21] S#20 끝 — 조작 돌아옴 · 프레임 {Time.frameCount} · t={Time.time:0.000} (S#21A 컷신은 결계 앞 지점에 닿을 때 연다 · 우편함 69)");
     }
 
     void Update()
     {
         if (!IsPlaying) StopBgmForWalkOnce();
+        if (!_fired && !IsPlaying) KuruStopWithLu();   // 우편함 69 항목 2 — 공터에서 루가 멈추면 쿠루도 멈춘다
         if (_fired || IsPlaying) return;
         if (Time.time < _nextCheck) return;
         _nextCheck = Time.time + Mathf.Max(0.02f, checkInterval);
@@ -403,7 +405,9 @@ public class ForestBarrierDirector : MonoBehaviour
             _fx.StartCoroutine(_fx.Glint(glintDuration));
         }
 
-        if (d > triggerDistance) return;
+        // 우편함 69 항목 1 · D-S#21A [TRIGGER] — 결계 앞 지점(표식 「동선_S21A_결계앞_지점」)에 닿는 프레임에 연다.
+        //   표식이 없으면 예전대로 결계와의 거리(triggerDistance)로 연다.
+        if (!ReachedBarrierPoint(d, out string reachedHow)) return;
 
         // S#20(솔 재조우)이 끝나야 연다. S#20 은 2차 전투 뒤에만 열리므로 이 한 줄이
         // 쿠루 재회 · S#17 · S#19 · S#20 전부를 S#21 의 조건으로 묶는다.
@@ -411,6 +415,8 @@ public class ForestBarrierDirector : MonoBehaviour
         // 그러면 쿠루 없이 데모 끝이 재생됐다. 디버그용 ForcePlay 는 이 조건을 보지 않는다.
         if (!GameState.isForestSolMet) return;
 
+        ReleaseKuruHold();
+        Dbg.Log($"[S#21] S#21A 컷신 열림 — 결계 앞 지점 도달({reachedHow}) · 프레임 {Time.frameCount} · t={Time.time:0.000} · 루 {(Vector2)player.position}");
         _fired = true;
         StartCoroutine(PlayDemoEnding());
     }
@@ -1125,6 +1131,73 @@ public class ForestBarrierDirector : MonoBehaviour
     }
 
     public const string M_S21_Owl = "동선_S21_부엉이_나무";
+
+    // ── 우편함 69 · 정본 반영 12-11 · 4 — S#21A 시작 조건 · 공터의 쿠루 ─────────────
+    // 결계 앞 지점 = 지금 S#21A 컷신에서 루가 서는 자리(예전 발동 거리 3.5 가 길 가운데와 만나는 곳). 자리는 표식, 반경은 동선값.
+    // 공터(텐트 · 벤치)는 그보다 앞 길 옆 — 조사 자리 「숲 결계 앞 텐트와 벤치 (조사)」.
+    public const string M_S21A_Point = "동선_S21A_결계앞_지점";
+
+    bool ReachedBarrierPoint(float barrierDistance, out string how)
+    {
+        var pt = MoveMarker.Find(M_S21A_Point);
+        if (pt == null)
+        {
+            how = $"표식 없음 — 결계 거리 {barrierDistance:0.00} ≤ {triggerDistance}";
+            return barrierDistance <= triggerDistance;
+        }
+        float r  = MoveValues.Get("S21A_결계앞_지점_반경", 0.9f);
+        float dp = Vector2.Distance(player.position, pt.transform.position);
+        how = $"지점 {(Vector2)pt.transform.position} 까지 {dp:0.00} ≤ 반경 {r}";
+        return dp <= r;
+    }
+
+    // S#20 이 끝난 뒤 지점에 닿기 전까지 — 쿠루는 평소 따라오기를 쓰되, 루가 멈추면 같이 멈춘다(재촉 대사 · 동작 · 표시 없음).
+    // 멈춰 세움은 CompanionFollow.HoldStill(기존 함수) 그대로 쓴다. 이쪽이 건 멈춤만 이쪽이 푼다.
+    CompanionFollow _kuruForWalk;
+    bool    _kuruHeldByWalk;
+    float   _luStillFor;
+    Vector2 _luLastForKuru;
+    bool    _luLastForKuruSet;
+
+    void KuruStopWithLu()
+    {
+        if (!GameState.isForestSolMet || SolTradeUI.IsOpen || player == null)
+        {
+            ReleaseKuruHold();
+            _luLastForKuruSet = false;
+            return;
+        }
+        if (YarnDialogue.IsRunning) return;   // 조사 대사 중에는 지금 상태 그대로(루가 서 있으니 쿠루도 서 있다)
+        if (_kuruForWalk == null) _kuruForWalk = FindAnyObjectByType<CompanionFollow>();
+        if (_kuruForWalk == null) return;
+
+        Vector2 now = player.position;
+        bool moved = !_luLastForKuruSet || (now - _luLastForKuru).sqrMagnitude > 0.000001f;
+        _luLastForKuru = now;
+        _luLastForKuruSet = true;
+
+        if (moved)
+        {
+            _luStillFor = 0f;
+            if (_kuruHeldByWalk) ReleaseKuruHold();
+            return;
+        }
+        _luStillFor += Time.deltaTime;
+        if (!_kuruHeldByWalk && !_kuruForWalk.IsHeld && _luStillFor >= MoveValues.Get("S21A_쿠루_같이_멈춤_판정_초", 0.1f))
+        {
+            _kuruForWalk.HoldStill(true);
+            _kuruHeldByWalk = true;
+            Dbg.Log($"[S#21] 공터 — 루가 멈춤 · 쿠루도 멈춤 · 프레임 {Time.frameCount} · 쿠루 {(Vector2)_kuruForWalk.transform.position}");
+        }
+    }
+
+    void ReleaseKuruHold()
+    {
+        if (!_kuruHeldByWalk) return;
+        _kuruHeldByWalk = false;
+        if (_kuruForWalk != null) _kuruForWalk.HoldStill(false);
+        Dbg.Log($"[S#21] 공터 — 루가 다시 걸음 · 쿠루 따라오기 · 프레임 {Time.frameCount}");
+    }
 
     static bool HasBool(Animator a, string name)
     {

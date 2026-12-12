@@ -212,3 +212,30 @@ radio_yu: 담 쌓을 때 {이름조사("가")} 돌을 하나씩 날라 줬잖아
 <<endif>>
 {$이름}: 돌이 다 갈라져 있네
 ===
+
+title: forest_barrier_tent_bench_F
+---
+<<if $라디오키>>
+radio_yu: 여기 앉아서 밤새 도면 보던 사람이 있었어. 겁이 많아서 불을 켜 두고 자더라
+<<stop>>
+<<endif>>
+{$이름}: 누가 여기서 쉬다 갔나 봐
+===
+
+title: forest_barrier_tent_bench_N
+---
+<<if $라디오키>>
+radio_yu: 여기 앉아서 밤새 도면 보던 사람이 있었어. 겁이 많아서 불을 켜 두고 자더라
+<<stop>>
+<<endif>>
+{$이름}: 색이 다 빠졌어. 원래 무슨 색이었을까
+===
+
+title: forest_barrier_tent_bench_R
+---
+<<if $라디오키>>
+radio_yu: 여기 앉아서 밤새 도면 보던 사람이 있었어. 겁이 많아서 불을 켜 두고 자더라
+<<stop>>
+<<endif>>
+{$이름}: 페인트가 다 벗겨졌네. 오래 비어 있었나 봐
+===

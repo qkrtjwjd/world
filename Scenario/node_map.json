@@ -165,7 +165,8 @@
       "집_루의방_동화책":     "house_lu_room_storybook",
       "집_루의방_문틈쪽지":   "house_lu_room_door_note",
       "마을_광장_분수":       "town_plaza_fountain",
-      "마을_마지막담벼락":   "town_last_wall"
+      "마을_마지막담벼락":   "town_last_wall",
+      "숲_결계앞_텐트벤치": "forest_barrier_tent_bench"
     },
     "layout": {
       "집":   { "밀도": [13, 13], "대비": [2, 2], "선택": [0, 0] },
